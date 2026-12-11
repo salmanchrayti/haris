@@ -229,7 +229,7 @@ fn required_string(arguments: &Value, key: &str) -> Result<String, String> {
 fn mapping_get<'a>(value: &'a Value, key: &str) -> Option<&'a Value> {
     value
         .as_mapping()
-        .and_then(|mapping| mapping.get(&Value::String(key.to_owned())))
+        .and_then(|mapping| mapping.get(Value::String(key.to_owned())))
 }
 
 fn tool_response(id: &str, result: Result<String, String>) -> String {
