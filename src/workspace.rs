@@ -219,7 +219,6 @@ mod tests {
         fs::remove_dir_all(root).unwrap();
     }
 
-
     #[test]
     fn policy_gate_fails_closed_for_ask_and_deny() {
         use crate::policy::Policy;
