@@ -2,7 +2,7 @@
 
 This document describes the intended architecture and distinguishes implemented components from future design targets.
 
-## Current implementation (Phases 1–8)
+## Current implementation
 
 The policy module parses and validates versioned YAML documents, rejects unknown fields and invalid enum values, checks semantic constraints, and evaluates exact-match rules. A missing match returns `deny`.
 
@@ -51,7 +51,7 @@ A snapshot manifest lists normalized relative paths, entry types, read-only flag
 
 The snapshot format is versioned and currently preserves file bytes, directory structure, and read-only status only. Ownership, timestamps, ACLs, extended attributes, and platform-specific metadata are not retained. The manifest is not signed or externally anchored.
 
-## Secret redaction (Phase 5)
+## Secret redaction
 
 The redaction module applies heuristic filters to workspace file-read text, captured command stdout/stderr, and audit event details before they are returned or persisted. It recognizes common sensitive key names, bearer credentials, selected provider-token prefixes, and PEM private-key blocks. Command output is buffered until process exit to prevent credentials split across separate writes from bypassing the filter. This changes output behavior: stdin remains inherited, but interactive full-screen programs requiring a live stdout/stderr terminal are not supported. Non-UTF-8 output is decoded lossily.
 
@@ -66,10 +66,10 @@ This is best-effort defense in depth, not comprehensive secret detection. It doe
 - **Audit:** append structured events and detect modification or truncation.
 - **Recovery:** snapshot workspace state and support session rollback.
 - **MCP proxy:** expose mediated tools to compatible agents (implemented in Phase 7).
-- **OS sandbox adapter:** optionally execute CLI and MCP commands in Linux Bubblewrap namespaces (Phase 8); macOS and Windows adapters remain unsupported.
+- **OS sandbox adapter:** optionally execute CLI and MCP commands in Linux Bubblewrap namespaces; macOS and Windows adapters remain unsupported.
 - **Platform adapters:** optionally use OS-specific restrictions where available, documenting what they enforce and how they fail.
 
-## MCP proxy (Phase 7)
+## MCP proxy
 
 The MCP server uses newline-delimited JSON-RPC over standard input and output.
 It loads one policy and one workspace root at startup, then exposes only three
@@ -86,7 +86,7 @@ available. Approval memory is scoped to the MCP server process. The server is
 local stdio only; it does not open a network listener or implement network
 policy enforcement. Policy changes require restarting the process.
 
-## OS-level sandboxing (Phase 8)
+## OS-level sandboxing
 
 The optional Linux adapter invokes Bubblewrap only after Haris policy authorization. It creates isolated namespaces, including a network namespace, mounts `/usr` read-only, mounts the selected workspace writable at `/workspace`, provides `/dev`, `/proc`, and a temporary `/tmp`, and clears inherited environment variables. The executable must resolve inside the workspace or `/usr`. A missing runtime or any setup error is fatal; there is no unsandboxed fallback. The adapter is opt-in for both `haris run` and MCP `run_command`.
 
@@ -98,8 +98,8 @@ A userspace wrapper cannot automatically guarantee containment against a malicio
 
 The architecture will be refined alongside implementation and adversarial testing.
 
-## Human approval (Phase 6)
+## Human approval
 
 Policy decisions marked `ask` are presented to the operator before guarded file reads, file writes, and command launches. The terminal prompt identifies the operation and exact resource and supports one-time approval, exact-target approval remembered in the current process session, or denial. The default and every invalid/non-interactive response deny the operation. Remembered approvals are process-local and cannot override an explicit `deny` policy decision.
 
-The current interface is a dependency-free line-oriented terminal UI, not a raw-mode full-screen TUI. It avoids introducing terminal-control dependencies in this phase; a richer keyboard-driven interface can be added separately. Approval state is not shared across independent CLI processes.
+The current interface is a dependency-free line-oriented terminal UI, not a raw-mode full-screen TUI. It avoids introducing terminal-control dependencies in this implementation; a richer keyboard-driven interface can be added separately. Approval state is not shared across independent CLI processes.
