@@ -1,27 +1,25 @@
 # Haris Desktop
 
-This directory contains the initial Tauri 2 desktop shell for Haris.
+The Tauri desktop frontend is a local control surface for the shared Haris Rust engine, not a second authorization implementation.
 
-## Status
+## Implemented desktop capabilities
 
-The current window is a visual shell only. Its dashboard values are clearly marked as demo data. It does not yet load policies, inspect workspaces, execute commands, request approvals, or read audit logs.
+- Load and validate a Haris YAML policy and connect a workspace through the shared Rust types.
+- Read and write workspace-relative files using shared workspace path checks; read output is redacted by the core.
+- Enforce exact allow, ask, and deny policy decisions through the shared authorize_with_decision API.
+- Hold one pending approval request in Rust memory, bound to a backend-generated request ID, operation, path, and write contents.
+- Support allow-once, allow-and-remember for this process, and deny.
+- Persist a hash-chained audit log in the operating-system application-data directory. Audit failures block operations.
+- Limit desktop writes to 1 MiB. No arbitrary shell command, raw filesystem API, or network listener is exposed.
 
-No Tauri plugins, filesystem permissions, shell permissions, network listener, or privileged frontend commands are enabled in this phase.
+## Security boundaries
+
+- Policy and workspace selections remain in memory and pending approvals are discarded when either selection is replaced or the app closes.
+- The backend re-evaluates the loaded policy when applying an approval. Policy-level deny cannot be overridden.
+- Workspace path checks reject traversal and symlink components, but are not a race-free OS sandbox.
+- A post-operation audit failure is reported, but cannot undo an operation already completed.
+- Command execution, snapshots, rollback, and an audit viewer are not yet exposed in the desktop UI.
 
 ## Development
 
-Install the Tauri prerequisites for your operating system, then install a Tauri CLI 2.11.x release compatible with the pinned Rust dependencies.
-
-From this directory, run:
-
-```sh
-cargo tauri dev
-```
-
-Build a desktop bundle with:
-
-```sh
-cargo tauri build
-```
-
-The Rust package depends on the repository root as the shared `haris` library. The CLI remains a separate binary in the root package.
+Install Tauri prerequisites and a compatible Tauri CLI 2.11.x release, then run cargo tauri dev or cargo tauri build from this directory. The CLI remains a separate frontend over the same Rust library.

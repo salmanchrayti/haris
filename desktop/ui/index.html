@@ -1,114 +1,18 @@
 <!doctype html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="color-scheme" content="dark">
-  <title>Haris — Security Console</title>
-  <link rel="stylesheet" href="./styles.css">
-  <script src="./app.js" defer></script>
-</head>
-<body>
-  <div class="app-shell">
-    <aside class="sidebar">
-      <a class="brand" href="#" aria-label="Haris home">
-        <span class="brand-mark">H</span>
-        <span><strong>haris</strong><small>SECURITY CONSOLE</small></span>
-      </a>
-      <div class="workspace-label">WORKSPACE</div>
-      <div class="workspace-switch">
-        <span class="workspace-icon">⌘</span>
-        <span><strong id="sidebar-workspace-name">No workspace</strong><small id="sidebar-workspace-status">Not selected</small></span>
-        <span class="chevron">⌄</span>
-      </div>
-      <nav class="navigation" aria-label="Main navigation">
-        <span class="nav-heading">OVERVIEW</span>
-        <button class="nav-item active" data-view="overview"><span class="nav-icon">◫</span> Dashboard</button>
-        <button class="nav-item" data-view="activity"><span class="nav-icon">◷</span> Activity log <span class="nav-count">0</span></button>
-        <span class="nav-heading section-gap">PROTECTION</span>
-        <button class="nav-item" data-view="policies"><span class="nav-icon">◇</span> Policies</button>
-        <button class="nav-item" data-view="approvals"><span class="nav-icon">✓</span> Approvals <span class="nav-count muted">0</span></button>
-        <button class="nav-item" data-view="snapshots"><span class="nav-icon">◌</span> Snapshots</button>
-      </nav>
-      <div class="sidebar-bottom">
-        <div class="status-mini"><span class="status-dot"></span><span><strong>Desktop shell</strong><small>Local Rust backend</small></span></div>
-        <div class="sidebar-footer">HARIS <span>·</span> VERSION 0.1.0</div>
-      </div>
-    </aside>
-
-    <main class="main">
-      <header class="topbar">
-        <div class="breadcrumbs">Haris <span>/</span> <strong id="current-section">Dashboard</strong></div>
-        <div class="topbar-right"><span class="demo-tag"><i></i> LOCAL APP</span><span class="avatar">H</span></div>
-      </header>
-      <section class="content">
-        <div class="page-intro">
-          <div>
-            <div class="eyebrow">SECURITY OVERVIEW <span>·</span> LOCAL CONSOLE</div>
-            <h1 id="page-title">Good to see you.</h1>
-            <p id="page-subtitle">Your control center for safer AI-assisted development.</p>
-          </div>
-          <div class="date-chip"><span class="calendar-icon">▦</span> Local desktop</div>
-        </div>
-
-        <div class="notice">
-          <span class="notice-icon">i</span>
-          <div><strong>Policy and workspace validation are connected</strong><p>Paths are checked by the Rust backend. No commands are executed and no files are modified during setup.</p></div>
-          <span class="notice-label">PHASE 13.3</span>
-        </div>
-
-        <div class="setup-grid">
-          <section class="panel setup-panel">
-            <div class="panel-heading"><div><h2>Load a security policy</h2><p>Choose an existing Haris YAML policy file.</p></div><span class="setup-number">01</span></div>
-            <label for="policy-path">POLICY FILE PATH</label>
-            <input id="policy-path" type="text" spellcheck="false" placeholder="C:\Users\you\haris-policy.yaml" autocomplete="off">
-            <button id="validate-policy" class="primary-button" type="button">Validate policy <span>→</span></button>
-            <div id="policy-result" class="result-message" role="status" aria-live="polite">No policy validated yet.</div>
-          </section>
-          <section class="panel setup-panel">
-            <div class="panel-heading"><div><h2>Select a workspace</h2><p>Choose the project folder Haris should protect.</p></div><span class="setup-number">02</span></div>
-            <label for="workspace-path">WORKSPACE FOLDER PATH</label>
-            <input id="workspace-path" type="text" spellcheck="false" placeholder="C:\Projects\my-project" autocomplete="off">
-            <button id="validate-workspace" class="primary-button" type="button">Connect workspace <span>→</span></button>
-            <div id="workspace-result" class="result-message" role="status" aria-live="polite">No workspace selected yet.</div>
-          </section>
-        </div>
-
-        <div class="section-title"><div><h2>System status</h2><p>Live setup status from the local Rust backend.</p></div><span class="updated">LOCAL STATUS</span></div>
-        <div class="status-grid">
-          <article class="status-card">
-            <div class="card-top"><span class="card-icon purple">⌘</span><span class="state-pill good">Desktop active</span></div>
-            <div class="card-label">Haris backend</div><div class="card-value">Ready</div><div class="card-foot">Tauri · shared Rust library</div>
-          </article>
-          <article class="status-card">
-            <div class="card-top"><span class="card-icon blue">◇</span><span id="policy-state" class="state-pill neutral">Not validated</span></div>
-            <div class="card-label">Active policy</div><div id="policy-count" class="card-value">—</div><div id="policy-foot" class="card-foot">No policy has been validated</div>
-          </article>
-          <article class="status-card">
-            <div class="card-top"><span class="card-icon teal">▣</span><span id="workspace-state" class="state-pill neutral">Not selected</span></div>
-            <div class="card-label">Workspace</div><div id="workspace-count" class="card-value">—</div><div id="workspace-foot" class="card-foot">No workspace has been selected</div>
-          </article>
-          <article class="status-card">
-            <div class="card-top"><span class="card-icon amber">◷</span><span class="state-pill neutral">Not connected</span></div>
-            <div class="card-label">Audit trail</div><div class="card-value">—</div><div class="card-foot">Audit viewer is planned for a later phase</div>
-          </article>
-        </div>
-
-        <div class="lower-grid">
-          <section class="panel">
-            <div class="panel-heading"><div><h2>Protection activity</h2><p>Recent guarded operations</p></div><button class="text-button" data-view="activity">View log <span>↗</span></button></div>
-            <div class="empty-state"><div class="empty-symbol">⌁</div><strong>No activity to show</strong><p>The audit viewer will be connected in a later phase.</p></div>
-          </section>
-          <section class="panel quick-panel">
-            <div class="panel-heading"><div><h2>Quick access</h2><p>Configuration and recovery</p></div></div>
-            <button class="quick-link" data-view="policies"><span class="quick-icon">◇</span><span><strong>Policy manager</strong><small>Review access rules</small></span><span class="arrow">→</span></button>
-            <button class="quick-link" data-view="approvals"><span class="quick-icon">✓</span><span><strong>Approval center</strong><small>Human decisions for guarded actions</small></span><span class="arrow">→</span></button>
-            <button class="quick-link" data-view="snapshots"><span class="quick-icon">◌</span><span><strong>Workspace snapshots</strong><small>Recovery points and restore</small></span><span class="arrow">→</span></button>
-          </section>
-        </div>
-        <footer class="main-footer"><span><b>haris</b> · A security guard for AI coding agents</span><span>Built for clarity. Designed to fail closed.</span></footer>
-      </section>
-    </main>
-  </div>
-</body>
-</html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="color-scheme" content="dark"><meta name="theme-color" content="#0b0e14"><title>Haris — Security Console</title><link rel="stylesheet" href="./styles.css"><script src="./app.js" defer></script></head>
+<body><div class="app-shell"><aside class="sidebar">
+<a class="brand" href="#" aria-label="Haris home"><span class="brand-mark">H</span><span><strong>haris</strong><small>SECURITY CONSOLE</small></span></a><div class="workspace-label">WORKSPACE</div><div class="workspace-switch"><span class="workspace-icon">⌘</span><span><strong id="sidebar-workspace-name">No workspace</strong><small id="sidebar-workspace-status">Not selected</small></span></div>
+<nav class="navigation" aria-label="Main navigation"><span class="nav-heading">OVERVIEW</span><button class="nav-item active" data-view="overview">◫ &nbsp; Dashboard</button><button class="nav-item" data-view="activity">◷ &nbsp; Activity</button><span class="nav-heading section-gap">PROTECTION</span><button class="nav-item" data-view="policies">◇ &nbsp; Policies</button><button class="nav-item" data-view="approvals">✓ &nbsp; Approvals</button></nav>
+<div class="sidebar-bottom"><div class="status-mini"><span class="status-dot"></span><span><strong>Local protection</strong><small>Rust engine · fail closed</small></span></div><div class="sidebar-footer">HARIS <span>·</span> VERSION 0.1.0</div></div></aside>
+<main class="main"><header class="topbar"><div class="breadcrumbs">Haris <span>/</span> <strong id="current-section">Dashboard</strong></div><div class="topbar-right"><span class="demo-tag"><i></i> LOCAL ONLY</span><span class="avatar">H</span></div></header>
+<section class="content"><div class="page-intro"><div><div class="eyebrow">SECURITY OVERVIEW <span>·</span> LOCAL CONSOLE</div><h1 id="page-title">Your workspace. Under control.</h1><p id="page-subtitle">One clear place to govern what AI agents can read and change.</p></div><div class="date-chip">● &nbsp; Protected locally</div></div>
+<div class="notice"><span class="notice-icon">✓</span><div><strong>Every file action passes through the Rust policy engine</strong><p>Unmatched actions are denied. “Ask” actions pause until you decide. Every operation is written to a tamper-evident audit log.</p></div><span class="notice-label">PHASE 13.4</span></div>
+<div class="setup-grid">
+<section class="panel setup-panel"><div class="panel-heading"><div><h2>Security policy</h2><p>Load your YAML ruleset.</p></div><span class="setup-number">01</span></div><label for="policy-path">POLICY FILE</label><input id="policy-path" type="text" spellcheck="false" placeholder="C:\Users\you\haris-policy.yaml" autocomplete="off"><button id="validate-policy" class="primary-button">Validate policy <span>→</span></button><div id="policy-result" class="result-message" role="status">No policy loaded.</div></section>
+<section class="panel setup-panel"><div class="panel-heading"><div><h2>Protected workspace</h2><p>Choose the project directory.</p></div><span class="setup-number">02</span></div><label for="workspace-path">WORKSPACE FOLDER</label><input id="workspace-path" type="text" spellcheck="false" placeholder="C:\Projects\my-project" autocomplete="off"><button id="validate-workspace" class="primary-button">Connect workspace <span>→</span></button><div id="workspace-result" class="result-message" role="status">No workspace connected.</div></section></div>
+<div class="section-title"><div><h2>Guarded file operations</h2><p>Workspace-relative files only. No shell access is exposed.</p></div><span class="updated">RUST ENFORCED</span></div>
+<div class="operation-grid"><section class="panel operation-panel"><div class="panel-heading"><div><h2>Read a file</h2><p>Content is redacted before display.</p></div><span class="operation-icon">↗</span></div><label for="read-path">RELATIVE FILE PATH</label><input id="read-path" type="text" spellcheck="false" placeholder="src/main.rs"><button id="read-file" class="primary-button">Request file read <span>→</span></button><div id="read-result" class="result-message" role="status">Waiting for an action.</div><pre id="read-output" class="file-output" hidden></pre></section>
+<section class="panel operation-panel"><div class="panel-heading"><div><h2>Write a file</h2><p>Writes are limited to 1 MiB and audited.</p></div><span class="operation-icon">✎</span></div><label for="write-path">RELATIVE FILE PATH</label><input id="write-path" type="text" spellcheck="false" placeholder="notes.txt"><label for="write-content">NEW FILE CONTENT</label><textarea id="write-content" rows="5" placeholder="Enter the exact content to write…"></textarea><button id="write-file" class="primary-button">Request file write <span>→</span></button><div id="write-result" class="result-message" role="status">Nothing has been changed.</div></section></div>
+<section id="approval-panel" class="panel approval-panel" hidden aria-live="polite"><div class="approval-heading"><span class="approval-mark">!</span><div><div class="eyebrow">HUMAN DECISION REQUIRED</div><h2>Haris is waiting for you</h2><p id="approval-description">Review the requested operation before allowing it.</p></div></div><div class="approval-target"><span>REQUESTED ACTION</span><strong id="approval-operation">—</strong><code id="approval-resource">—</code></div><div class="approval-actions"><button id="deny-action" class="danger-button">Deny</button><button id="allow-remember" class="secondary-button">Allow for this session</button><button id="allow-once" class="primary-button">Allow once <span>→</span></button></div><p class="approval-footnote">Your choice is enforced by Rust, not by the browser. Closing the app leaves the request unapproved.</p></section>
+<div class="status-grid"><article class="status-card"><div class="card-top"><span class="card-icon purple">⌘</span><span class="state-pill good">Online</span></div><div class="card-label">Haris engine</div><div class="card-value">Rust core</div><div class="card-foot">Shared with CLI and MCP</div></article><article class="status-card"><div class="card-top"><span class="card-icon blue">◇</span><span id="policy-state" class="state-pill neutral">Not loaded</span></div><div class="card-label">Policy</div><div id="policy-count" class="card-value">—</div><div id="policy-foot" class="card-foot">No policy active</div></article><article class="status-card"><div class="card-top"><span class="card-icon teal">▣</span><span id="workspace-state" class="state-pill neutral">Not connected</span></div><div class="card-label">Workspace</div><div id="workspace-count" class="card-value">—</div><div id="workspace-foot" class="card-foot">No workspace active</div></article><article class="status-card"><div class="card-top"><span class="card-icon amber">◷</span><span class="state-pill good">Required</span></div><div class="card-label">Audit trail</div><div class="card-value">JSONL</div><div class="card-foot">Local · hash-chained · fail-closed</div></article></div>
+<footer class="main-footer"><span><b>haris</b> · A security guard for AI coding agents</span><span>Local-first. Explicit by design.</span></footer></section></main></div></body></html>
