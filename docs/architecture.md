@@ -2,11 +2,13 @@
 
 This document describes the intended architecture and distinguishes implemented components from future design targets.
 
-## Current implementation (Phase 1)
+## Current implementation (Phases 1 and 2)
 
-The policy module parses a versioned YAML document, rejects unknown fields and invalid enum values, checks semantic constraints, and evaluates exact-match rules. A missing match returns `deny`.
+The policy module parses and validates versioned YAML documents, rejects unknown fields and invalid enum values, checks semantic constraints, and evaluates exact-match rules. A missing match returns `deny`.
 
-The policy engine is not yet connected to file access, process execution, network access, an approval UI, or an audit log. Running `haris policy check` validates a document only; it does not enforce it.
+The workspace module adds policy-gated file reads/writes and command launching. File paths must be workspace-relative; parent traversal, absolute paths, and symlink components are rejected. Commands are launched directly without shell parsing and require an exact `command` rule for the executable name.
+
+These controls are not a complete sandbox. Filesystem path checks are susceptible to time-of-check/time-of-use races if another process can concurrently modify the workspace. A launched child process runs with the caller's operating-system privileges and is not confined to the workspace. Network policy decisions are not yet enforced.
 
 ## Intended request path
 
@@ -46,6 +48,6 @@ Secret redaction and audit recording
 
 ## Security boundaries
 
-A userspace wrapper cannot automatically guarantee containment against a malicious process with the same privileges, kernel vulnerabilities, inherited handles, or unsafe host configuration. Each platform adapter must document what it enforces, what it cannot enforce, and how it fails.
+A userspace wrapper cannot automatically guarantee containment against a malicious process with the same privileges, kernel vulnerabilities, inherited handles, or unsafe host configuration. The current command runner does not provide process containment. The current filesystem checks reject common traversal and symlink escapes but are not race-free against concurrent hostile mutation. Each platform adapter must document what it enforces, what it cannot enforce, and how it fails.
 
 The architecture will be refined alongside implementation and adversarial testing.
