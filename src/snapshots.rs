@@ -282,6 +282,10 @@ fn read_and_verify(store: &Path, session: &str) -> io::Result<(Manifest, PathBuf
     }
 
     let data_root = snapshot.join("data");
+    let data_metadata = fs::symlink_metadata(&data_root)?;
+    if data_metadata.file_type().is_symlink() || !data_metadata.is_dir() {
+        return Err(invalid("snapshot data root must be a real directory"));
+    }
     let mut seen = HashSet::new();
     for entry in &manifest.entries {
         if !seen.insert(entry.path.clone()) {
@@ -334,6 +338,14 @@ fn copy_verified_tree(manifest: &Manifest, data_root: &Path, destination: &Path)
             fs::create_dir_all(parent)?;
         }
         fs::copy(source, &target)?;
+        let copied = fs::read(&target)?;
+        let copied_hash = sha256::hex(&sha256::digest(&copied));
+        if entry.sha256.as_deref() != Some(copied_hash.as_str()) {
+            return Err(invalid(format!(
+                "snapshot file changed while being restored: {}",
+                entry.path
+            )));
+        }
         let mut permissions = fs::metadata(&target)?.permissions();
         permissions.set_readonly(entry.readonly);
         fs::set_permissions(target, permissions)?;
@@ -375,7 +387,10 @@ pub fn rollback(workspace: &Path, store: &Path, session: &str) -> io::Result<Sna
         return Err(error);
     }
 
-    fs::rename(&workspace, &backup)?;
+    if let Err(error) = fs::rename(&workspace, &backup) {
+        let _ = fs::remove_dir_all(&stage);
+        return Err(error);
+    }
     if let Err(error) = fs::rename(&stage, &workspace) {
         let restore_error = fs::rename(&backup, &workspace).err();
         let _ = fs::remove_dir_all(&stage);
