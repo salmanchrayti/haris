@@ -235,7 +235,10 @@ rules:
 
     #[test]
     fn command_rules_match_the_entire_argument_vector() {
-        let policy = Policy::parse("version: 1\\nrules:\\n  - name: git-status\\n    operation: command\\n    resource: git\\n    arguments: [status, --short]\\n    decision: allow\\n  - name: git-reset\\n    operation: command\\n    resource: git\\n    arguments: [reset, --hard]\\n    decision: deny\\n").unwrap();
+        let policy = Policy::parse(
+            "version: 1\\nrules:\\n  - name: git-status\\n    operation: command\\n    resource: git\\n    arguments: [status, --short]\\n    decision: allow\\n  - name: git-reset\\n    operation: command\\n    resource: git\\n    arguments: [reset, --hard]\\n    decision: deny\\n",
+        )
+        .unwrap();
         let allowed = vec!["status".to_owned(), "--short".to_owned()];
         let altered = vec!["status".to_owned()];
         let destructive = vec!["reset".to_owned(), "--hard".to_owned()];
@@ -248,7 +251,10 @@ rules:
     #[test]
     fn rejects_duplicate_command_argument_targets() {
         let duplicate = "version: 1\\nrules:\\n  - name: first\\n    operation: command\\n    resource: git\\n    arguments: [status]\\n    decision: allow\\n  - name: second\\n    operation: command\\n    resource: git\\n    arguments: [status]\\n    decision: deny\\n";
-        assert!(matches!(Policy::parse(duplicate), Err(PolicyError::DuplicateTarget { .. })));
+        assert!(matches!(
+            Policy::parse(duplicate),
+            Err(PolicyError::DuplicateTarget { .. })
+        ));
     }
 
     #[test]

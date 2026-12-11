@@ -232,7 +232,10 @@ impl Workspace {
         AuditLog::record(
             audit_log,
             "policy.decision",
-            &format!("operation=Command resource={:?} decision={decision:?}", command_resource(program, args)),
+            &format!(
+                "operation=Command resource={:?} decision={decision:?}",
+                command_resource(program, args)
+            ),
         )
         .map_err(|error| {
             GuardError::Approval(format!("audit log unavailable; command denied: {error}"))
