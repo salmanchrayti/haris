@@ -2,11 +2,17 @@
 
 This document describes the intended architecture and distinguishes implemented components from future design targets.
 
-## Current implementation (Phase 1)
+## Current implementation (Phases 1–4)
 
-The policy module parses a versioned YAML document, rejects unknown fields and invalid enum values, checks semantic constraints, and evaluates exact-match rules. A missing match returns `deny`.
+The policy module parses and validates versioned YAML documents, rejects unknown fields and invalid enum values, checks semantic constraints, and evaluates exact-match rules. A missing match returns `deny`.
 
-The policy engine is not yet connected to file access, process execution, network access, an approval UI, or an audit log. Running `haris policy check` validates a document only; it does not enforce it.
+The workspace module adds policy-gated file reads/writes and command launching. File paths must be workspace-relative; parent traversal, absolute paths, and symlink components are rejected. Commands are launched directly without shell parsing and require an exact `command` rule for the executable name.
+
+The audit module appends JSONL records linked by SHA-256 hashes. Verification checks record sequence numbers, previous-hash links, and the digest of each record. The chain starts from a fixed all-zero genesis hash.
+
+The snapshots module copies regular files and directories to an external snapshot store, records a versioned manifest with SHA-256 file digests, and verifies the saved data before rollback. Rollback stages the restored tree beside the live workspace and uses directory renames to reduce the chance of partial replacement.
+
+These controls are not a complete sandbox. Filesystem path checks are susceptible to time-of-check/time-of-use races if another process can concurrently modify the workspace. A launched child process runs with the caller's operating-system privileges and is not confined to the workspace. Snapshot rollback is not crash-atomic and does not preserve all filesystem metadata. Network policy decisions are not yet enforced.
 
 ## Intended request path
 
@@ -33,6 +39,18 @@ Guarded file / process / network operation
 Secret redaction and audit recording
 ```
 
+## Audit chain format
+
+Each JSONL record contains `sequence`, `timestamp`, `event`, `details`, `previous_hash`, and `hash`. The hash is SHA-256 over a deterministic JSON encoding of the first five fields in that fixed order. The first record points to a 64-character all-zero genesis value. Later records point to the immediately preceding record's hash.
+
+The implementation currently assumes a single writer. Concurrent appenders must be externally serialized. A hash chain detects modification and broken interior links, but cannot detect deletion of a valid suffix unless a chain-head checkpoint is retained outside the log. It is not an authenticated signature and does not stop an attacker with write access from recomputing the chain.
+
+## Recovery snapshots
+
+A snapshot manifest lists normalized relative paths, entry types, read-only flags, and SHA-256 digests for regular files. Symlinks and special filesystem entries are rejected. Rollback validates all listed data before preparing a replacement tree. The snapshot store must be outside the workspace. Directory replacement uses a sibling staging directory and backup rename; it reduces partial-write risk but is not atomic across process crashes or power loss.
+
+The snapshot format is versioned and currently preserves file bytes, directory structure, and read-only status only. Ownership, timestamps, ACLs, extended attributes, and platform-specific metadata are not retained. The manifest is not signed or externally anchored.
+
 ## Planned components
 
 - **Policy:** parse and validate YAML configuration; reject ambiguous or invalid rules.
@@ -42,10 +60,10 @@ Secret redaction and audit recording
 - **Audit:** append structured events and detect modification or truncation.
 - **Recovery:** snapshot workspace state and support session rollback.
 - **MCP proxy:** expose mediated tools to compatible agents.
-- **Platform adapters:** optionally use OS-specific restrictions where available.
+- **Platform adapters:** optionally use OS-specific restrictions where available, documenting what they enforce and how they fail.
 
 ## Security boundaries
 
-A userspace wrapper cannot automatically guarantee containment against a malicious process with the same privileges, kernel vulnerabilities, inherited handles, or unsafe host configuration. Each platform adapter must document what it enforces, what it cannot enforce, and how it fails.
+A userspace wrapper cannot automatically guarantee containment against a malicious process with the same privileges, kernel vulnerabilities, inherited handles, or unsafe host configuration. The current command runner does not provide process containment. The current filesystem checks reject common traversal and symlink escapes but are not race-free against concurrent hostile mutation. The audit chain is tamper-evident only relative to a trusted retained chain head; it is not a signed or externally anchored log. Each platform adapter must document what it enforces, what it cannot enforce, and how it fails.
 
 The architecture will be refined alongside implementation and adversarial testing.

@@ -4,7 +4,7 @@
 
 Haris is an open-source Rust tool designed to put an explicit, inspectable security boundary around AI coding agents. It aims to enforce configurable policies for file access, command execution, and network destinations; request human approval for sensitive actions; and maintain tamper-evident audit records.
 
-> **Development status:** Early development. Haris is not yet a security boundary and must not be relied on to protect sensitive systems. Phase 1 implements policy parsing, validation, and decision evaluation only. It does not mediate or restrict actual operations.
+> **Development status:** Early development. Phase 1 validates policies; Phase 2 adds policy-gated file operations and command launching; Phase 3 adds an append-only JSONL audit log with a SHA-256 hash chain; Phase 4 adds verified workspace snapshots and rollback. These are not a complete sandbox: child processes inherit the user's operating-system privileges and may access resources outside the workspace. Path checks can race with concurrent workspace changes. Do not rely on Haris alone to protect sensitive systems.
 
 ## Goals
 
@@ -23,9 +23,9 @@ Haris is an open-source Rust tool designed to put an explicit, inspectable secur
 | --- | --- | --- |
 | 0 | Repository scaffold, governance, and CI | Complete |
 | 1 | YAML policy parser, validator, and `policy check` | In review |
-| 2 | Guarded command runner and safe file access | Planned |
-| 3 | Hash-chained audit log and verification | Planned |
-| 4 | Session snapshots and rollback | Planned |
+| 2 | Guarded command runner and safe file access | In review |
+| 3 | SHA-256 hash-chained JSONL audit log and verification | Complete |
+| 4 | Session snapshots and rollback | Implemented; CI validation pending |
 | 5 | Secret detection and redaction | Planned |
 | 6 | Human approval TUI | Planned |
 | 7 | MCP proxy mode | Planned |
@@ -34,7 +34,7 @@ Haris is an open-source Rust tool designed to put an explicit, inspectable secur
 
 Until a feature is implemented and covered by tests, do not assume it exists or provides protection.
 
-## Policy check
+## Policy format
 
 A policy document uses version 1 and exact-match rules:
 
@@ -45,17 +45,17 @@ rules:
     operation: file_read
     resource: src/main.rs
     decision: allow
-  - name: review-config-edits
+  - name: edit-config
     operation: file_write
     resource: config/settings.toml
     decision: ask
-  - name: deny-shell
+  - name: allow-git-status
     operation: command
-    resource: "sh -c"
-    decision: deny
+    resource: git
+    decision: allow
 ```
 
-Supported operations are `file_read`, `file_write`, `command`, and `network`. Supported decisions are `allow`, `ask`, and `deny`.
+Supported operations are `file_read`, `file_write`, `command`, and `network`. Supported decisions are `allow`, `ask`, and `deny`. Rules match exact operation/resource pairs; unmatched requests default to `deny`. `ask` currently fails closed because the approval interface is not implemented.
 
 Validate a policy with:
 
@@ -63,7 +63,60 @@ Validate a policy with:
 cargo run -- policy check ./haris.yml
 ```
 
-Rules match only when both operation and resource are exactly equal. Globs, regular expressions, inheritance, and implicit precedence are intentionally unsupported in this phase. Duplicate rule names and duplicate operation/resource targets are rejected. Unknown YAML fields and unsupported versions are rejected. A target with no matching rule evaluates to `deny`. An `ask` result is only a decision value; no approval interface exists yet.
+## Guarded file access
+
+File paths are relative to the selected workspace. Absolute paths, parent-directory traversal, and symlink components are rejected. The parent directory must already exist for writes.
+
+```sh
+haris file read --policy ./haris.yml --workspace ./project src/main.rs
+haris file write --policy ./haris.yml --workspace ./project notes.txt "hello"
+```
+
+The policy resource must exactly match the path argument (for example, `src/main.rs`). Workspace checks are defense in depth, not race-free capability-based filesystem isolation.
+
+## Policy-gated command execution
+
+```sh
+haris run --policy ./haris.yml --workspace ./project -- git status
+```
+
+The policy resource is the executable name (here, `git`). Haris does not invoke a shell or interpret shell syntax. Arguments are passed directly to the executable. A policy decision of `allow` is required; `ask` and `deny` stop execution.
+
+**Important limitation:** setting the child's working directory does not confine the child process to that directory. The child inherits the caller's operating-system privileges, environment, and ordinary access to host resources. Do not allow untrusted or arbitrary executables and do not treat this feature as OS sandboxing. Network rules are not enforced in this phase.
+
+## Audit log
+
+Phase 3 provides a JSON Lines audit log. Each record includes a sequence number, Unix timestamp, event name, details, previous-record hash, and SHA-256 digest.
+
+Append a record:
+
+```sh
+haris log append --log ./haris-audit.jsonl --event file_read --details "src/main.rs"
+```
+
+Verify the complete chain:
+
+```sh
+haris log verify ./haris-audit.jsonl
+```
+
+Verification detects modified records, reordered records, broken links, and removed records from the middle of a chain. A missing final newline is treated as an incomplete record. **A valid suffix truncation cannot be detected without an independently retained checkpoint** (for example, periodically publishing the chain head to a trusted external system). The current implementation assumes a single writer; concurrent appends must be serialized. The log is not protected against a privileged attacker who can rewrite the file and recompute the entire chain. Do not put secrets in event details; automatic secret redaction is planned for a later phase.
+
+## Workspace snapshots and rollback
+
+Keep the snapshot store outside the workspace so the snapshot does not capture itself:
+
+```sh
+haris snapshot create --workspace ./project --store ../haris-snapshots before-agent-run
+```
+
+Restore that session:
+
+```sh
+haris rollback --workspace ./project --store ../haris-snapshots before-agent-run
+```
+
+Snapshot creation rejects symbolic links and special filesystem entries rather than silently following or omitting them. It records regular-file SHA-256 hashes and a manifest. Rollback validates the complete snapshot before changing the live workspace, stages the replacement beside the workspace, then renames the old workspace aside before installing the staged copy. If installation fails, it attempts to restore the original directory. The snapshot store may be on another filesystem because files are copied; rollback staging and backup directories are created beside the workspace so the directory renames stay on the workspace filesystem. A process crash or power loss during the directory swap can still require manual recovery; rollback is not a filesystem transaction. Snapshot manifests are not signed, and an attacker able to modify both data and manifest can recompute hashes. File metadata such as ownership, ACLs, extended attributes, and timestamps is not preserved. Do not treat snapshots as a substitute for independent backups or version control.
 
 ## Development
 
