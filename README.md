@@ -4,7 +4,7 @@
 
 Haris is an open-source Rust tool designed to put an explicit, inspectable security boundary around AI coding agents. It aims to enforce configurable policies for file access, command execution, and network destinations; request human approval for sensitive actions; and maintain tamper-evident audit records.
 
-> **Development status:** Early development. Haris is not yet a security boundary and must not be relied on to protect sensitive systems. Phase 1 implements policy parsing, validation, and decision evaluation only. It does not mediate or restrict actual operations.
+> **Development status:** Early development. Phase 2 adds policy-gated file operations and a policy-gated command launcher. These are not a complete sandbox: child processes inherit the user's operating-system privileges and may access resources outside the workspace. Path checks also cannot eliminate races with another process concurrently modifying the workspace. Do not rely on Haris alone to protect sensitive systems.
 
 ## Goals
 
@@ -23,7 +23,7 @@ Haris is an open-source Rust tool designed to put an explicit, inspectable secur
 | --- | --- | --- |
 | 0 | Repository scaffold, governance, and CI | Complete |
 | 1 | YAML policy parser, validator, and `policy check` | In review |
-| 2 | Guarded command runner and safe file access | Planned |
+| 2 | Guarded command runner and safe file access | In review |
 | 3 | Hash-chained audit log and verification | Planned |
 | 4 | Session snapshots and rollback | Planned |
 | 5 | Secret detection and redaction | Planned |
@@ -34,7 +34,7 @@ Haris is an open-source Rust tool designed to put an explicit, inspectable secur
 
 Until a feature is implemented and covered by tests, do not assume it exists or provides protection.
 
-## Policy check
+## Policy format
 
 A policy document uses version 1 and exact-match rules:
 
@@ -45,17 +45,17 @@ rules:
     operation: file_read
     resource: src/main.rs
     decision: allow
-  - name: review-config-edits
+  - name: edit-config
     operation: file_write
     resource: config/settings.toml
     decision: ask
-  - name: deny-shell
+  - name: allow-git-status
     operation: command
-    resource: "sh -c"
-    decision: deny
+    resource: git
+    decision: allow
 ```
 
-Supported operations are `file_read`, `file_write`, `command`, and `network`. Supported decisions are `allow`, `ask`, and `deny`.
+Supported operations are `file_read`, `file_write`, `command`, and `network`. Supported decisions are `allow`, `ask`, and `deny`. Rules match exact operation/resource pairs; unmatched requests default to `deny`. `ask` currently fails closed because the approval interface is not implemented.
 
 Validate a policy with:
 
@@ -63,7 +63,26 @@ Validate a policy with:
 cargo run -- policy check ./haris.yml
 ```
 
-Rules match only when both operation and resource are exactly equal. Globs, regular expressions, inheritance, and implicit precedence are intentionally unsupported in this phase. Duplicate rule names and duplicate operation/resource targets are rejected. Unknown YAML fields and unsupported versions are rejected. A target with no matching rule evaluates to `deny`. An `ask` result is only a decision value; no approval interface exists yet.
+## Guarded file access
+
+File paths are relative to the selected workspace. Absolute paths, parent-directory traversal, and symlink components are rejected. The parent directory must already exist for writes.
+
+```sh
+haris file read --policy ./haris.yml --workspace ./project src/main.rs
+haris file write --policy ./haris.yml --workspace ./project notes.txt "hello"
+```
+
+The policy resource must exactly match the path argument (for example, `src/main.rs`). The workspace checks are defense in depth, not race-free capability-based filesystem isolation.
+
+## Policy-gated command execution
+
+```sh
+haris run --policy ./haris.yml --workspace ./project -- git status
+```
+
+The policy resource is the executable name (here, `git`). Haris does not invoke a shell or interpret shell syntax. Arguments are passed directly to the executable. A policy decision of `allow` is required; `ask` and `deny` stop execution.
+
+**Important limitation:** setting the child's working directory does not confine the child process to that directory. The child inherits the caller's operating-system privileges, environment, and ordinary access to host resources. Do not allow untrusted or arbitrary executables and do not treat this feature as OS sandboxing. Network rules are not enforced in this phase.
 
 ## Development
 
