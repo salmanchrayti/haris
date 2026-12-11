@@ -4,7 +4,7 @@
 
 Haris is an open-source Rust tool designed to put an explicit, inspectable security boundary around AI coding agents. It aims to enforce configurable policies for file access, command execution, and network destinations; request human approval for sensitive actions; and maintain tamper-evident audit records.
 
-> **Development status:** Early development. Phase 1 validates policies; Phase 2 adds policy-gated file operations and command launching; Phase 3 adds an append-only JSONL audit log with a SHA-256 hash chain; Phase 4 adds verified workspace snapshots and rollback. These are not a complete sandbox: child processes inherit the user's operating-system privileges and may access resources outside the workspace. Path checks can race with concurrent workspace changes. Do not rely on Haris alone to protect sensitive systems.
+> **Development status:** Early development. Phase 1 validates policies; Phase 2 adds policy-gated file operations and command launching; Phase 3 adds an append-only JSONL audit log with a SHA-256 hash chain; Phase 4 adds verified workspace snapshots and rollback; Phase 5 adds best-effort secret redaction for text returned by file reads, command output, and audit-log details. These are not a complete sandbox: child processes inherit the user's operating-system privileges and may access resources outside the workspace. Path checks can race with concurrent workspace changes. Do not rely on Haris alone to protect sensitive systems.
 
 ## Goals
 
@@ -101,6 +101,14 @@ haris log verify ./haris-audit.jsonl
 ```
 
 Verification detects modified records, reordered records, broken links, and removed records from the middle of a chain. A missing final newline is treated as an incomplete record. **A valid suffix truncation cannot be detected without an independently retained checkpoint** (for example, periodically publishing the chain head to a trusted external system). The current implementation assumes a single writer; concurrent appends must be serialized. The log is not protected against a privileged attacker who can rewrite the file and recompute the entire chain. Do not put secrets in event details; automatic secret redaction is planned for a later phase.
+
+## Secret redaction
+
+Phase 5 applies a best-effort text filter before workspace file contents are returned, before captured command stdout/stderr are displayed, and before audit event details are stored. It recognizes common credential assignments (such as `API_TOKEN`, `password`, and `client_secret`), bearer credentials, several common provider-token prefixes, and PEM private-key blocks.
+
+Command output is captured and emitted after the child exits so secrets split across separate writes can still be detected. Child stdin remains inherited, but interactive full-screen programs that require a live stdout/stderr terminal are not supported by this capture mode. Non-UTF-8 output is decoded lossily before filtering.
+
+**Important limitations:** this is not a complete DLP system. Unknown token formats, secrets encoded or transformed by the program, credentials embedded in binary data, and patterns outside the supported heuristics may pass through. Heuristics can also redact ordinary text that resembles a credential. This does not scan or rewrite files on disk, environment variables, command arguments, snapshot contents, or arbitrary data sent over the network. Treat secret redaction as defense in depth, never as permission to expose credentials to an untrusted agent.
 
 ## Workspace snapshots and rollback
 

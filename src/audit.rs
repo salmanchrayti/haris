@@ -13,7 +13,7 @@ use std::{
 
 use serde::Deserialize;
 
-use crate::sha256;
+use crate::{redaction, sha256};
 
 const GENESIS_HASH: &str = "0000000000000000000000000000000000000000000000000000000000000000";
 
@@ -83,19 +83,28 @@ impl AuditLog {
             }
         };
 
+        let safe_event = redaction::redact(event);
+        let safe_details = redaction::redact(details);
+
         let timestamp = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_err(|_| AuditError::Clock)?
             .as_secs();
         let sequence = previous.records + 1;
         let previous_hash = previous.final_hash;
-        let hash = record_hash(sequence, timestamp, event, details, &previous_hash);
+        let hash = record_hash(
+            sequence,
+            timestamp,
+            &safe_event,
+            &safe_details,
+            &previous_hash,
+        );
         let line = format!(
             "{{\"sequence\":{},\"timestamp\":{},\"event\":{},\"details\":{},\"previous_hash\":{},\"hash\":{}}}\n",
             sequence,
             timestamp,
-            json_string(event),
-            json_string(details),
+            json_string(&safe_event),
+            json_string(&safe_details),
             json_string(&previous_hash),
             json_string(&hash)
         );
@@ -288,6 +297,17 @@ mod tests {
         let path = temp_file();
         AuditLog::append(&path, "event", "quote: \" newline:\n tab:\t").unwrap();
         assert_eq!(AuditLog::verify(&path).unwrap().records, 1);
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn redacts_secret_values_before_persisting_audit_records() {
+        let path = temp_file();
+        AuditLog::append(&path, "event", "API_TOKEN=abc123").unwrap();
+        let stored = fs::read_to_string(&path).unwrap();
+        assert!(!stored.contains("abc123"));
+        assert!(stored.contains("[REDACTED]"));
+        assert!(AuditLog::verify(&path).is_ok());
         fs::remove_file(path).unwrap();
     }
 
