@@ -21,8 +21,12 @@ impl ApprovalSession {
         self.remembered.insert((operation, resource.to_owned()));
     }
 
-    fn contains(&self, operation: Operation, resource: &str) -> bool {
+    pub fn is_remembered(&self, operation: Operation, resource: &str) -> bool {
         self.remembered.contains(&(operation, resource.to_owned()))
+    }
+
+    fn contains(&self, operation: Operation, resource: &str) -> bool {
+        self.is_remembered(operation, resource)
     }
 }
 
