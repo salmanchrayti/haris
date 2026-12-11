@@ -173,8 +173,15 @@ fn authorize_tool(
         })?;
         let mut input = BufReader::new(input);
         let mut output = BufWriter::new(output);
-        authorize_with_io(policy, operation, resource, approvals, &mut input, &mut output)
-            .map_err(|error| error.to_string())
+        authorize_with_io(
+            policy,
+            operation,
+            resource,
+            approvals,
+            &mut input,
+            &mut output,
+        )
+        .map_err(|error| error.to_string())
     } else {
         let mut no_input = io::Cursor::new(&b""[..]);
         let mut no_output = io::sink();
