@@ -233,7 +233,8 @@ mod tests {
 
     #[test]
     fn redacts_pem_private_key_blocks() {
-        let input = "-----BEGIN PRIVATE KEY-----\nvery-secret-material\n-----END PRIVATE KEY-----\nnext";
+        let input =
+            "-----BEGIN PRIVATE KEY-----\nvery-secret-material\n-----END PRIVATE KEY-----\nnext";
         let output = redact(input);
         assert!(!output.contains("very-secret-material"));
         assert!(output.contains("next"));
