@@ -35,6 +35,12 @@ pub enum ApprovalError {
     },
 }
 
+impl From<io::Error> for ApprovalError {
+    fn from(error: io::Error) -> Self {
+        Self::Io(error)
+    }
+}
+
 impl std::fmt::Display for ApprovalError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
@@ -115,6 +121,13 @@ mod tests {
             "version: 1\nrules:\n  - name: ask-command\n    operation: command\n    resource: git\n    decision: ask\n",
         )
         .unwrap()
+    }
+
+    #[test]
+    fn io_errors_convert_to_approval_errors() {
+        let error = io::Error::new(io::ErrorKind::Other, "terminal output failed");
+        let approval_error = ApprovalError::from(error);
+        assert!(matches!(approval_error, ApprovalError::Io(_)));
     }
 
     #[test]
