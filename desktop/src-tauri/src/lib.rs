@@ -137,7 +137,11 @@ fn request_snapshot_create(session: String, state: State<'_, SetupState>) -> Res
     let policy = inner.policy.as_ref().ok_or("Load a valid policy first.")?;
     let decision = policy.decide(Operation::SnapshotCreate, &resource);
     audit(&state.audit_path, "policy.decision", &format!("operation=SnapshotCreate resource={resource:?} decision={decision:?}"))?;
-    match authorize_with_decision(policy, Operation::SnapshotCreate, &resource, &mut inner.approvals, None) {
+    let authorization = {
+        let DesktopState { policy, approvals, .. } = &mut *inner;
+        authorize_with_decision(policy.as_ref().ok_or("Load a valid policy first.")?, Operation::SnapshotCreate, &resource, approvals, None)
+    };
+    match authorization {
         Ok(()) => {
             audit(&state.audit_path, "authorization.granted", &format!("operation=SnapshotCreate resource={resource:?}"))?;
             let pending = PendingAction { id: 0, operation: Operation::SnapshotCreate, resource: resource.clone(), relative_path: PathBuf::new(), action: PendingOperation::SnapshotCreate { session } };
@@ -190,7 +194,11 @@ fn resolve_approval(request_id: u64, decision: String, state: State<'_, SetupSta
     }
     let policy = inner.policy.as_ref().ok_or("Policy is no longer available.")?;
     let workspace = inner.workspace.as_ref().ok_or("Workspace is no longer available.")?;
-    if let Err(error) = authorize_with_decision(policy, pending.operation, &pending.resource, &mut inner.approvals, Some(human)) {
+    let authorization = {
+        let DesktopState { policy, approvals, .. } = &mut *inner;
+        authorize_with_decision(policy.as_ref().ok_or("Policy is no longer available.")?, pending.operation, &pending.resource, approvals, Some(human))
+    };
+    if let Err(error) = authorization {
         audit(&state.audit_path, "approval.denied", &format!("request_id={} operation={:?} resource={:?} reason={error}", pending.id, pending.operation, pending.resource))?;
         return Err(error.to_string());
     }
