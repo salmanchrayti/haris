@@ -192,8 +192,6 @@ fn resolve_approval(request_id: u64, decision: String, state: State<'_, SetupSta
             return Ok(response("denied", pending.operation, &pending.resource, None, None, "Restore was not performed. Snapshot rollback only accepts a one-time confirmation."));
         }
     }
-    let policy = inner.policy.as_ref().ok_or("Policy is no longer available.")?;
-    let workspace = inner.workspace.as_ref().ok_or("Workspace is no longer available.")?;
     let authorization = {
         let DesktopState { policy, approvals, .. } = &mut *inner;
         authorize_with_decision(policy.as_ref().ok_or("Policy is no longer available.")?, pending.operation, &pending.resource, approvals, Some(human))
@@ -203,6 +201,7 @@ fn resolve_approval(request_id: u64, decision: String, state: State<'_, SetupSta
         return Err(error.to_string());
     }
     audit(&state.audit_path, "approval.granted", &format!("request_id={} operation={:?} resource={:?}", pending.id, pending.operation, pending.resource))?;
+    let workspace = inner.workspace.as_ref().ok_or("Workspace is no longer available.")?;
     let contents = perform(workspace, &state.audit_path, &state.snapshot_store, &pending)?;
     Ok(response("completed", pending.operation, &pending.resource, None, contents, "Your decision was applied. The operation completed and was recorded."))
 }
