@@ -44,20 +44,20 @@ jobs:
         if: runner.os != 'Windows'
         shell: bash
         run: |
-          mkdir -p dist/stage/docs
-          cp target/release/haris dist/stage/
-          cp README.md LICENSE-MIT LICENSE-APACHE dist/stage/
-          cp docs/sandboxing.md dist/stage/docs/
-          tar -czf "dist/haris-${RELEASE_TAG}-${{ matrix.asset }}.tar.gz" -C dist/stage .
+          mkdir -p stage/docs
+          cp target/release/haris stage/
+          cp README.md LICENSE-MIT LICENSE-APACHE stage/
+          cp docs/sandboxing.md stage/docs/
+          tar -czf "dist/haris-${RELEASE_TAG}-${{ matrix.asset }}.tar.gz" -C stage .
       - name: Package Windows binary
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path dist/stage/docs | Out-Null
-          Copy-Item target/release/haris.exe dist/stage/
-          Copy-Item README.md, LICENSE-MIT, LICENSE-APACHE dist/stage/
-          Copy-Item docs/sandboxing.md dist/stage/docs/
-          Compress-Archive -Path dist/stage/* -DestinationPath "dist/haris-$env:RELEASE_TAG-${{ matrix.asset }}.zip"
+          New-Item -ItemType Directory -Force -Path stage/docs | Out-Null
+          Copy-Item target/release/haris.exe stage/
+          Copy-Item README.md, LICENSE-MIT, LICENSE-APACHE stage/
+          Copy-Item docs/sandboxing.md stage/docs/
+          Compress-Archive -Path stage/* -DestinationPath "dist/haris-$env:RELEASE_TAG-${{ matrix.asset }}.zip"
       - name: Upload release package
         uses: actions/upload-artifact@v6
         with:
