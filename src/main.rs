@@ -3,7 +3,7 @@
 //! Phase 1 validates policy documents and evaluates exact-match rules.
 //! It does not execute or restrict file, process, or network operations.
 
-mod policy;
+pub mod policy;
 
 use std::path::PathBuf;
 
