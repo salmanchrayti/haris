@@ -165,7 +165,9 @@ fn authorize_tool(
     resource: &str,
     approvals: &mut ApprovalSession,
 ) -> Result<(), String> {
-    if policy.decide(operation, resource) == Decision::Ask {
+    if policy.decide(operation, resource) == Decision::Ask
+        && !approvals.is_remembered(operation, resource)
+    {
         let (input, output) = open_terminal().map_err(|error| {
             format!("approval required but no controlling terminal is available; denied: {error}")
         })?;
