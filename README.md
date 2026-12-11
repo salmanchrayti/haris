@@ -45,7 +45,6 @@ Haris is an open-source Rust project created and developed by Salman Chrayti. It
 | 10 | Independently retained audit checkpoints | Implemented on `main` |
 | 11 | Automatic audit integration | Implemented on `main` |
 | 12 | Fine-grained command policies | Implemented on `main` |
-| 11 | Automatic audit integration | In development |
 
 Phases 0–12 are implemented on `main` and included in the `v0.1.0` release. Do not assume a feature provides protection beyond its documented and tested scope.
 
