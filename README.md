@@ -4,7 +4,7 @@
 
 Haris is an open-source Rust tool designed to put an explicit, inspectable security boundary around AI coding agents. It aims to enforce configurable policies for file access, command execution, and network destinations; request human approval for sensitive actions; and maintain tamper-evident audit records.
 
-> **Development status:** Early development. Phase 1 validates policies; Phase 2 adds policy-gated file operations and command launching; Phase 3 adds an append-only JSONL audit log with a SHA-256 hash chain; Phase 4 adds verified workspace snapshots and rollback; Phase 5 adds best-effort secret redaction for text returned by file reads, command output, and audit-log details. These are not a complete sandbox: child processes inherit the user's operating-system privileges and may access resources outside the workspace. Path checks can race with concurrent workspace changes. Do not rely on Haris alone to protect sensitive systems.
+> **Development status:** Early development. Phase 1 validates policies; Phase 2 adds policy-gated file operations and command launching; Phase 3 adds an append-only JSONL audit log with a SHA-256 hash chain; Phase 4 adds verified workspace snapshots and rollback; Phase 5 adds best-effort secret redaction for text returned by file reads, command output, and audit-log details; Phase 6 adds an interactive approval prompt for policy rules marked `ask`. These are not a complete sandbox: child processes inherit the user's operating-system privileges and may access resources outside the workspace. Path checks can race with concurrent workspace changes. Do not rely on Haris alone to protect sensitive systems.
 
 ## Goals
 
@@ -55,7 +55,7 @@ rules:
     decision: allow
 ```
 
-Supported operations are `file_read`, `file_write`, `command`, and `network`. Supported decisions are `allow`, `ask`, and `deny`. Rules match exact operation/resource pairs; unmatched requests default to `deny`. `ask` currently fails closed because the approval interface is not implemented.
+Supported operations are `file_read`, `file_write`, `command`, and `network`. Supported decisions are `allow`, `ask`, and `deny`. Rules match exact operation/resource pairs; unmatched requests default to `deny`. `ask` displays a terminal approval screen. The operator can allow once, allow the exact operation/resource pair for the current process session, or deny. Denial, invalid input, and end-of-file all fail closed.
 
 Validate a policy with:
 
@@ -154,3 +154,9 @@ Haris is dual-licensed under either [Apache License, Version 2.0](LICENSE-APACHE
 ## AI-assisted development
 
 Development of Haris is assisted by AI tools. Human maintainers remain responsible for reviewing, testing, and accepting all changes. AI assistance does not replace security review or establish that the software is safe.
+
+## Human approval
+
+Phase 6 routes policy decisions marked `ask` through a terminal approval prompt before a file read, file write, or command launch. The prompt shows the requested operation and exact resource and offers three choices: allow once, allow and remember that exact pair for the current process session, or deny. A remembered approval never overrides a later explicit `deny` rule and is not persisted across process restarts.
+
+The approval UI uses ordinary line input and standard output; it does not switch the terminal into raw mode. It therefore works in regular shells, but it is not a full-screen keyboard-driven interface. Non-interactive input, end-of-file, and unrecognized answers are treated as denial. This phase does not add a daemon or a shared approval session across separate CLI invocations.

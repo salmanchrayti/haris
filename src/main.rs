@@ -1,5 +1,6 @@
 //! Haris command-line application.
 
+pub mod approval;
 pub mod audit;
 pub mod policy;
 pub mod redaction;
@@ -9,11 +10,12 @@ pub mod workspace;
 
 use std::{io::Write, path::PathBuf};
 
+use approval::{authorize, ApprovalSession};
 use audit::AuditLog;
 use clap::{Parser, Subcommand};
 use policy::{Operation, Policy};
 use snapshots::{create as create_snapshot, rollback as rollback_snapshot};
-use workspace::{enforce, Workspace};
+use workspace::Workspace;
 
 #[derive(Debug, Parser)]
 #[command(
@@ -200,7 +202,8 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
                 path,
             } => {
                 let policy = Policy::from_path(&policy)?;
-                enforce(&policy, Operation::FileRead, &path.to_string_lossy())?;
+                let mut approvals = ApprovalSession::default();
+                authorize(&policy, Operation::FileRead, &path.to_string_lossy(), &mut approvals)?;
                 let workspace = Workspace::open(&workspace)?;
                 print!("{}", workspace.read_file(&path)?);
             }
@@ -211,7 +214,8 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
                 contents,
             } => {
                 let policy = Policy::from_path(&policy)?;
-                enforce(&policy, Operation::FileWrite, &path.to_string_lossy())?;
+                let mut approvals = ApprovalSession::default();
+                authorize(&policy, Operation::FileWrite, &path.to_string_lossy(), &mut approvals)?;
                 let workspace = Workspace::open(&workspace)?;
                 workspace.write_file(&path, &contents)?;
                 println!("Wrote {}", path.display());
@@ -225,7 +229,8 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
             let (program, args) = command.split_first().ok_or("missing executable")?;
             let policy = Policy::from_path(&policy)?;
             let workspace = Workspace::open(&workspace)?;
-            let status = workspace.run_command(&policy, program, args)?;
+            let mut approvals = ApprovalSession::default();
+            let status = workspace.run_command(&policy, program, args, &mut approvals)?;
             if !status.success() {
                 std::process::exit(status.code().unwrap_or(1));
             }

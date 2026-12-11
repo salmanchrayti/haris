@@ -13,6 +13,7 @@ use std::{
 };
 
 use crate::{
+    approval::{authorize, ApprovalSession},
     policy::{Decision, Operation, Policy},
     redaction,
 };
@@ -29,6 +30,7 @@ pub enum GuardError {
         resource: String,
         decision: Decision,
     },
+    Approval(String),
 }
 
 impl std::fmt::Display for GuardError {
@@ -52,6 +54,7 @@ impl std::fmt::Display for GuardError {
             } => {
                 write!(f, "policy decision for {operation:?} {resource:?} is {decision:?}; only allow is executable")
             }
+            Self::Approval(error) => write!(f, "{error}"),
         }
     }
 }
@@ -169,8 +172,10 @@ impl Workspace {
         policy: &Policy,
         program: &str,
         args: &[String],
+        approvals: &mut ApprovalSession,
     ) -> Result<std::process::ExitStatus, GuardError> {
-        enforce(policy, Operation::Command, program)?;
+        authorize(policy, Operation::Command, program, approvals)
+            .map_err(|error| GuardError::Approval(error.to_string()))?;
         let output = Command::new(program)
             .args(args)
             .current_dir(&self.root)
