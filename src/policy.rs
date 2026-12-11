@@ -164,10 +164,7 @@ rules:
             policy.decide(Operation::FileWrite, "config/settings.toml"),
             Decision::Ask
         );
-        assert_eq!(
-            policy.decide(Operation::Command, "sh -c"),
-            Decision::Deny
-        );
+        assert_eq!(policy.decide(Operation::Command, "sh -c"), Decision::Deny);
     }
 
     #[test]
