@@ -1,6 +1,12 @@
 # Architecture Overview
 
-This document describes the intended architecture. It is a design target, not a description of controls already implemented.
+This document describes the intended architecture and distinguishes implemented components from future design targets.
+
+## Current implementation (Phase 1)
+
+The policy module parses a versioned YAML document, rejects unknown fields and invalid enum values, checks semantic constraints, and evaluates exact-match rules. A missing match returns `deny`.
+
+The policy engine is not yet connected to file access, process execution, network access, an approval UI, or an audit log. Running `haris policy check` validates a document only; it does not enforce it.
 
 ## Intended request path
 
