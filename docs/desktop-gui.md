@@ -42,7 +42,6 @@ Provide a desktop application for non-technical users while preserving CLI and M
 - Workspace path checks reject traversal and symbolic-link components, but are not a race-free OS sandbox.
 - An audit failure before an operation blocks it. A post-operation audit failure is reported but cannot undo an already completed operation.
 - Snapshot IDs must be entered explicitly; snapshot listing and deletion are not exposed yet. A restore replaces the entire workspace with the verified snapshot.
-- The shared policy model now recognizes `snapshot_create` and `snapshot_rollback` as distinct exact-match operations. The desktop snapshot commands are not exposed until their approval and audit lifecycle is implemented.
 - The desktop package has not yet been built or tested on Windows, macOS, or Linux. Do not treat this branch as a release-ready binary.
 
 ## Scope controls
