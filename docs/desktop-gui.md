@@ -41,11 +41,11 @@ version: 1
 rules:
   - name: create-project-snapshot
     operation: snapshot_create
-    resource: 'C:\\Projects\\my-project'
+    resource: 'C:\Projects\my-project'
     decision: ask
   - name: restore-before-refactor
     operation: snapshot_rollback
-    resource: 'C:\\Projects\\my-project::before-refactor-01'
+    resource: 'C:\Projects\my-project::before-refactor-01'
     decision: ask
 ```
 
