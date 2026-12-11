@@ -66,7 +66,7 @@ fn request(inner: &mut DesktopState, log: &Path, operation: Operation, path: Pat
 #[tauri::command]
 fn validate_policy(path: String, state: State<'_, SetupState>) -> Result<PolicySummary, String> {
     let mut inner = state.inner.lock().map_err(|_| "Application state unavailable; restart Haris.".to_owned())?;
-    inner.policy = None; inner.pending = None;
+    inner.policy = None; inner.pending = None; inner.approvals = ApprovalSession::default();
     let requested = PathBuf::from(path.trim());
     if requested.as_os_str().is_empty() { return Err("Enter the path to a policy file.".into()); }
     let canonical = std::fs::canonicalize(&requested).map_err(|e| format!("Cannot access policy file: {e}"))?;
@@ -79,7 +79,7 @@ fn validate_policy(path: String, state: State<'_, SetupState>) -> Result<PolicyS
 #[tauri::command]
 fn validate_workspace(path: String, state: State<'_, SetupState>) -> Result<WorkspaceSummary, String> {
     let mut inner = state.inner.lock().map_err(|_| "Application state unavailable; restart Haris.".to_owned())?;
-    inner.workspace = None; inner.pending = None;
+    inner.workspace = None; inner.pending = None; inner.approvals = ApprovalSession::default();
     let requested = PathBuf::from(path.trim());
     if requested.as_os_str().is_empty() { return Err("Enter the path to a workspace folder.".into()); }
     let workspace = Workspace::open(&requested).map_err(|e| e.to_string())?;
