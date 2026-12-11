@@ -1,11 +1,14 @@
 //! Haris command-line application.
 
+pub mod audit;
 pub mod policy;
+pub mod sha256;
 pub mod workspace;
 
 use std::{io::Write, path::PathBuf};
 
 use clap::{Parser, Subcommand};
+use audit::AuditLog;
 use policy::{Operation, Policy};
 use workspace::{enforce, Workspace};
 
@@ -32,6 +35,11 @@ enum Commands {
         #[command(subcommand)]
         command: FileCommands,
     },
+    /// Append and verify tamper-evident JSONL audit records.
+    Log {
+        #[command(subcommand)]
+        command: LogCommands,
+    },
     /// Run one executable (without shell parsing) after a policy check.
     Run {
         /// YAML policy file.
@@ -43,6 +51,23 @@ enum Commands {
         /// Executable followed by its arguments. Separate with --.
         #[arg(required = true, trailing_var_arg = true, allow_hyphen_values = true)]
         command: Vec<String>,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum LogCommands {
+    /// Append a record to the audit log.
+    Append {
+        #[arg(long)]
+        log: PathBuf,
+        #[arg(long)]
+        event: String,
+        #[arg(long)]
+        details: String,
+    },
+    /// Verify the audit log hash chain.
+    Verify {
+        log: PathBuf,
     },
 }
 
@@ -95,6 +120,22 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
                 policy_file.display()
             );
         }
+        Commands::Log { command } => match command {
+            LogCommands::Append { log, event, details } => {
+                let result = AuditLog::append(&log, &event, &details)?;
+                println!(
+                    "Appended record {}. Chain head: {}",
+                    result.records, result.final_hash
+                );
+            }
+            LogCommands::Verify { log } => {
+                let result = AuditLog::verify(&log)?;
+                println!(
+                    "Audit log is valid: {} record(s). Chain head: {}",
+                    result.records, result.final_hash
+                );
+            }
+        },
         Commands::File { command } => match command {
             FileCommands::Read {
                 policy,
