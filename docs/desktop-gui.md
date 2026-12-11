@@ -1,4 +1,4 @@
-# Phase 13 — Desktop GUI
+# Desktop application
 
 ## Goal
 
@@ -65,4 +65,4 @@ The resource strings must match the canonical workspace path shown by Haris exac
 ## Scope controls
 
 - Published v0.1.0 release and assets remain unchanged.
-- No release, tag, pull request, merge, or GitHub Actions run is created in this phase.
+- This document describes the desktop application implementation and its current scope.
