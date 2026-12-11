@@ -2,7 +2,7 @@
 
 This document describes the intended architecture and distinguishes implemented components from future design targets.
 
-## Current implementation (Phases 1–3)
+## Current implementation (Phases 1–4)
 
 The policy module parses and validates versioned YAML documents, rejects unknown fields and invalid enum values, checks semantic constraints, and evaluates exact-match rules. A missing match returns `deny`.
 
@@ -10,7 +10,9 @@ The workspace module adds policy-gated file reads/writes and command launching. 
 
 The audit module appends JSONL records linked by SHA-256 hashes. Verification checks record sequence numbers, previous-hash links, and the digest of each record. The chain starts from a fixed all-zero genesis hash.
 
-These controls are not a complete sandbox. Filesystem path checks are susceptible to time-of-check/time-of-use races if another process can concurrently modify the workspace. A launched child process runs with the caller's operating-system privileges and is not confined to the workspace. Network policy decisions are not yet enforced.
+The snapshots module copies regular files and directories to an external snapshot store, records a versioned manifest with SHA-256 file digests, and verifies the saved data before rollback. Rollback stages the restored tree beside the live workspace and uses directory renames to reduce the chance of partial replacement.
+
+These controls are not a complete sandbox. Filesystem path checks are susceptible to time-of-check/time-of-use races if another process can concurrently modify the workspace. A launched child process runs with the caller's operating-system privileges and is not confined to the workspace. Snapshot rollback is not crash-atomic and does not preserve all filesystem metadata. Network policy decisions are not yet enforced.
 
 ## Intended request path
 
@@ -43,6 +45,12 @@ Each JSONL record contains `sequence`, `timestamp`, `event`, `details`, `previou
 
 The implementation currently assumes a single writer. Concurrent appenders must be externally serialized. A hash chain detects modification and broken interior links, but cannot detect deletion of a valid suffix unless a chain-head checkpoint is retained outside the log. It is not an authenticated signature and does not stop an attacker with write access from recomputing the chain.
 
+## Recovery snapshots
+
+A snapshot manifest lists normalized relative paths, entry types, read-only flags, and SHA-256 digests for regular files. Symlinks and special filesystem entries are rejected. Rollback validates all listed data before preparing a replacement tree. The snapshot store must be outside the workspace. Directory replacement uses a sibling staging directory and backup rename; it reduces partial-write risk but is not atomic across process crashes or power loss.
+
+The snapshot format is versioned and currently preserves file bytes, directory structure, and read-only status only. Ownership, timestamps, ACLs, extended attributes, and platform-specific metadata are not retained. The manifest is not signed or externally anchored.
+
 ## Planned components
 
 - **Policy:** parse and validate YAML configuration; reject ambiguous or invalid rules.
@@ -52,7 +60,7 @@ The implementation currently assumes a single writer. Concurrent appenders must 
 - **Audit:** append structured events and detect modification or truncation.
 - **Recovery:** snapshot workspace state and support session rollback.
 - **MCP proxy:** expose mediated tools to compatible agents.
-- **Platform adapters:** optionally use OS-specific restrictions where available.
+- **Platform adapters:** optionally use OS-specific restrictions where available, documenting what they enforce and how they fail.
 
 ## Security boundaries
 

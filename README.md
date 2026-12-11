@@ -4,7 +4,7 @@
 
 Haris is an open-source Rust tool designed to put an explicit, inspectable security boundary around AI coding agents. It aims to enforce configurable policies for file access, command execution, and network destinations; request human approval for sensitive actions; and maintain tamper-evident audit records.
 
-> **Development status:** Early development. Phase 1 validates policies; Phase 2 adds policy-gated file operations and command launching; Phase 3 adds an append-only JSONL audit log with a SHA-256 hash chain. These are not a complete sandbox: child processes inherit the user's operating-system privileges and may access resources outside the workspace. Path checks can race with concurrent workspace changes. Do not rely on Haris alone to protect sensitive systems.
+> **Development status:** Early development. Phase 1 validates policies; Phase 2 adds policy-gated file operations and command launching; Phase 3 adds an append-only JSONL audit log with a SHA-256 hash chain; Phase 4 adds verified workspace snapshots and rollback. These are not a complete sandbox: child processes inherit the user's operating-system privileges and may access resources outside the workspace. Path checks can race with concurrent workspace changes. Do not rely on Haris alone to protect sensitive systems.
 
 ## Goals
 
@@ -24,8 +24,8 @@ Haris is an open-source Rust tool designed to put an explicit, inspectable secur
 | 0 | Repository scaffold, governance, and CI | Complete |
 | 1 | YAML policy parser, validator, and `policy check` | In review |
 | 2 | Guarded command runner and safe file access | In review |
-| 3 | SHA-256 hash-chained JSONL audit log and verification | In review |
-| 4 | Session snapshots and rollback | Planned |
+| 3 | SHA-256 hash-chained JSONL audit log and verification | Complete |
+| 4 | Session snapshots and rollback | Implemented; CI validation pending |
 | 5 | Secret detection and redaction | Planned |
 | 6 | Human approval TUI | Planned |
 | 7 | MCP proxy mode | Planned |
@@ -101,6 +101,22 @@ haris log verify ./haris-audit.jsonl
 ```
 
 Verification detects modified records, reordered records, broken links, and removed records from the middle of a chain. A missing final newline is treated as an incomplete record. **A valid suffix truncation cannot be detected without an independently retained checkpoint** (for example, periodically publishing the chain head to a trusted external system). The current implementation assumes a single writer; concurrent appends must be serialized. The log is not protected against a privileged attacker who can rewrite the file and recompute the entire chain. Do not put secrets in event details; automatic secret redaction is planned for a later phase.
+
+## Workspace snapshots and rollback
+
+Keep the snapshot store outside the workspace so the snapshot does not capture itself:
+
+```sh
+haris snapshot create --workspace ./project --store ../haris-snapshots before-agent-run
+```
+
+Restore that session:
+
+```sh
+haris rollback --workspace ./project --store ../haris-snapshots before-agent-run
+```
+
+Snapshot creation rejects symbolic links and special filesystem entries rather than silently following or omitting them. It records regular-file SHA-256 hashes and a manifest. Rollback validates the complete snapshot before changing the live workspace, stages the replacement beside the workspace, then renames the old workspace aside before installing the staged copy. If installation fails, it attempts to restore the original directory. The snapshot store may be on another filesystem because files are copied; rollback staging and backup directories are created beside the workspace so the directory renames stay on the workspace filesystem. A process crash or power loss during the directory swap can still require manual recovery; rollback is not a filesystem transaction. Snapshot manifests are not signed, and an attacker able to modify both data and manifest can recompute hashes. File metadata such as ownership, ACLs, extended attributes, and timestamps is not preserved. Do not treat snapshots as a substitute for independent backups or version control.
 
 ## Development
 
