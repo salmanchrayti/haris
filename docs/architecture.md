@@ -2,7 +2,7 @@
 
 This document describes the intended architecture and distinguishes implemented components from future design targets.
 
-## Current implementation (Phases 1–6)
+## Current implementation (Phases 1–7)
 
 The policy module parses and validates versioned YAML documents, rejects unknown fields and invalid enum values, checks semantic constraints, and evaluates exact-match rules. A missing match returns `deny`.
 
@@ -65,8 +65,25 @@ This is best-effort defense in depth, not comprehensive secret detection. It doe
 - **Approval UI:** present sensitive actions and their context before execution.
 - **Audit:** append structured events and detect modification or truncation.
 - **Recovery:** snapshot workspace state and support session rollback.
-- **MCP proxy:** expose mediated tools to compatible agents.
+- **MCP proxy:** expose mediated tools to compatible agents (implemented in Phase 7).
 - **Platform adapters:** optionally use OS-specific restrictions where available, documenting what they enforce and how they fail.
+
+## MCP proxy (Phase 7)
+
+The MCP server uses newline-delimited JSON-RPC over standard input and output.
+It loads one policy and one workspace root at startup, then exposes only three
+tools: `read_file`, `write_file`, and `run_command`. Each tool performs the
+same exact-match policy check and delegates file access or command execution
+to the existing guarded workspace layer. Command arguments are passed as an
+array without shell parsing; MCP child stdin is disconnected so child
+processes cannot consume protocol messages. Returned file and command text
+passes through the existing best-effort redaction filter.
+
+MCP protocol output is kept on stdout. Rules marked `ask` use a separate
+controlling terminal for approval and fail closed when no terminal is
+available. Approval memory is scoped to the MCP server process. The server is
+local stdio only; it does not open a network listener or implement network
+policy enforcement. Policy changes require restarting the process.
 
 ## Security boundaries
 

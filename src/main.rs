@@ -2,6 +2,7 @@
 
 pub mod approval;
 pub mod audit;
+pub mod mcp;
 pub mod policy;
 pub mod redaction;
 pub mod sha256;
@@ -72,6 +73,15 @@ enum Commands {
         /// Executable followed by its arguments. Separate with --.
         #[arg(required = true, trailing_var_arg = true, allow_hyphen_values = true)]
         command: Vec<String>,
+    },
+    /// Serve guarded read, write, and command tools over MCP stdio.
+    Mcp {
+        /// YAML policy file used for every MCP request.
+        #[arg(long)]
+        policy: PathBuf,
+        /// Workspace root exposed to MCP tools.
+        #[arg(long)]
+        workspace: PathBuf,
     },
 }
 
@@ -245,6 +255,9 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
                 std::process::exit(status.code().unwrap_or(1));
             }
             std::io::stdout().flush()?;
+        }
+        Commands::Mcp { policy, workspace } => {
+            mcp::run_server(&policy, &workspace)?;
         }
     }
     Ok(())

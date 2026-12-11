@@ -28,7 +28,7 @@ Haris is an open-source Rust tool designed to put an explicit, inspectable secur
 | 4 | Session snapshots and rollback | Complete |
 | 5 | Secret detection and redaction | Complete |
 | 6 | Human approval terminal UI | Implemented; CI validation pending |
-| 7 | MCP proxy mode | Planned |
+| 7 | MCP proxy mode with guarded read, write, and command tools | In review |
 | 8 | Optional OS-level sandboxing | Planned |
 | 9 | Release engineering | Planned |
 
@@ -142,6 +142,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for build, test, and contribution instruc
 ## Documentation
 
 - [Architecture overview](docs/architecture.md)
+- [MCP proxy setup and security boundaries](docs/mcp.md)
 - [Threat model](docs/threat-model.md)
 - [Security policy](SECURITY.md)
 - [Contributing guide](CONTRIBUTING.md)

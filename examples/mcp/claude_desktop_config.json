@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "haris": {
+      "command": "C:\\path\\to\\haris.exe",
+      "args": [
+        "mcp",
+        "--policy",
+        "C:\\path\\to\\haris.yml",
+        "--workspace",
+        "C:\\path\\to\\workspace"
+      ]
+    }
+  }
+}
