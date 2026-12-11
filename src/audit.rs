@@ -249,7 +249,10 @@ impl AuditLog {
             "{{\"version\":1,\"records\":{},\"final_hash\":\"{}\"}}\n",
             verified.records, verified.final_hash
         );
-        let mut file = OpenOptions::new().write(true).create_new(true).open(output)?;
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(output)?;
         file.write_all(contents.as_bytes())?;
         file.sync_all()?;
         Ok(verified)
