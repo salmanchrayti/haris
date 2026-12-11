@@ -22,8 +22,7 @@ impl ApprovalSession {
     }
 
     fn contains(&self, operation: Operation, resource: &str) -> bool {
-        self.remembered
-            .contains(&(operation, resource.to_owned()))
+        self.remembered.contains(&(operation, resource.to_owned()))
     }
 }
 
@@ -43,10 +42,7 @@ impl std::fmt::Display for ApprovalError {
             Self::Denied {
                 operation,
                 resource,
-            } => write!(
-                f,
-                "human approval denied for {operation:?} {resource:?}"
-            ),
+            } => write!(f, "human approval denied for {operation:?} {resource:?}"),
         }
     }
 }

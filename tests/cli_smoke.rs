@@ -1,4 +1,8 @@
-use std::{\n    fs,\n    io::Write,\n    process::{Command, Stdio},\n};
+use std::{
+    fs,
+    io::Write,
+    process::{Command, Stdio},
+};
 
 #[test]
 fn policy_check_accepts_valid_policy() {
