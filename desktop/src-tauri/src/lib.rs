@@ -92,6 +92,7 @@ fn validate_workspace(path: String, state: State<'_, SetupState>) -> Result<Work
 #[tauri::command]
 fn verify_audit(state: State<'_, SetupState>) -> Result<AuditSummary, String> {
     let _inner = state.inner.lock().map_err(|_| "Application state unavailable; restart Haris.".to_owned())?;
+    if !state.audit_path.exists() { return Ok(AuditSummary { records: 0, final_hash: "0000000000000000000000000000000000000000000000000000000000000000".into(), contents: String::new() }); }
     let metadata = std::fs::metadata(&state.audit_path).map_err(|e| format!("Cannot access audit log: {e}"))?;
     if metadata.len() > MAX_AUDIT_BYTES {
         return Err("Audit log exceeds the 2 MiB viewer limit. The full file remains on disk.".into());
