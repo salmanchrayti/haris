@@ -29,8 +29,8 @@ Haris is an open-source Rust tool designed to put an explicit, inspectable secur
 | 5 | Secret detection and redaction | Complete |
 | 6 | Human approval terminal UI | Implemented; CI validation pending |
 | 7 | MCP proxy mode with guarded read, write, and command tools | Implemented |
-| 8 | Optional OS-level sandboxing | In review (Linux/Bubblewrap adapter) |
-| 9 | Release engineering | Planned |
+| 8 | Optional OS-level sandboxing | Implemented (Linux/Bubblewrap adapter) |
+| 9 | Release engineering | In review |
 
 Until a feature is implemented and covered by tests, do not assume it exists or provides protection.
 
@@ -157,6 +157,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for build, test, and contribution instruc
 - [Architecture overview](docs/architecture.md)
 - [MCP proxy setup and security boundaries](docs/mcp.md)
 - [OS-level sandboxing and platform support](docs/sandboxing.md)
+- [Release procedure and published artifacts](docs/releasing.md)
 - [Threat model](docs/threat-model.md)
 - [Security policy](SECURITY.md)
 - [Contributing guide](CONTRIBUTING.md)
