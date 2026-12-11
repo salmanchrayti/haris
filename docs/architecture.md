@@ -51,6 +51,12 @@ A snapshot manifest lists normalized relative paths, entry types, read-only flag
 
 The snapshot format is versioned and currently preserves file bytes, directory structure, and read-only status only. Ownership, timestamps, ACLs, extended attributes, and platform-specific metadata are not retained. The manifest is not signed or externally anchored.
 
+## Secret redaction (Phase 5)
+
+The redaction module applies heuristic filters to workspace file-read text, captured command stdout/stderr, and audit event details before they are returned or persisted. It recognizes common sensitive key names, bearer credentials, selected provider-token prefixes, and PEM private-key blocks. Command output is buffered until process exit to prevent credentials split across separate writes from bypassing the filter. This changes output behavior: stdin remains inherited, but interactive full-screen programs requiring a live stdout/stderr terminal are not supported. Non-UTF-8 output is decoded lossily.
+
+This is best-effort defense in depth, not comprehensive secret detection. It does not inspect disk contents in place, environment variables, command arguments, snapshots, or network traffic, and unknown or transformed secrets may pass through.
+
 ## Planned components
 
 - **Policy:** parse and validate YAML configuration; reject ambiguous or invalid rules.

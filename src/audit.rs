@@ -13,7 +13,7 @@ use std::{
 
 use serde::Deserialize;
 
-use crate::sha256;
+use crate::{redaction, sha256};
 
 const GENESIS_HASH: &str = "0000000000000000000000000000000000000000000000000000000000000000";
 
@@ -83,13 +83,13 @@ impl AuditLog {
             }
         };
 
-        let timestamp = SystemTime::now()
+        let safe_event = redaction::redact(event);\n        let safe_details = redaction::redact(details);\n\n        let timestamp = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_err(|_| AuditError::Clock)?
             .as_secs();
         let sequence = previous.records + 1;
         let previous_hash = previous.final_hash;
-        let hash = record_hash(sequence, timestamp, event, details, &previous_hash);
+        let hash = record_hash(sequence, timestamp, &safe_event, &safe_details, &previous_hash);
         let line = format!(
             "{{\"sequence\":{},\"timestamp\":{},\"event\":{},\"details\":{},\"previous_hash\":{},\"hash\":{}}}\n",
             sequence,

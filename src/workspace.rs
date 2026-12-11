@@ -7,11 +7,15 @@
 
 use std::{
     fs,
+    io::{self, Write},
     path::{Component, Path, PathBuf},
-    process::Command,
+    process::{Command, Stdio},
 };
 
-use crate::policy::{Decision, Operation, Policy};
+use crate::{
+    policy::{Decision, Operation, Policy},
+    redaction,
+};
 
 #[derive(Debug)]
 pub enum GuardError {
@@ -138,12 +142,13 @@ impl Workspace {
         Ok(candidate)
     }
 
+    /// Read a workspace file and redact common secrets before returning text.
     pub fn read_file(&self, relative: &Path) -> Result<String, GuardError> {
         let path = self.checked_path(relative, false)?;
         if !path.is_file() {
             return Err(GuardError::NotRegularFile(path));
         }
-        Ok(fs::read_to_string(path)?)
+        Ok(redaction::redact(&fs::read_to_string(path)?))
     }
 
     pub fn write_file(&self, relative: &Path, contents: &str) -> Result<(), GuardError> {
@@ -155,6 +160,10 @@ impl Workspace {
         Ok(())
     }
 
+    /// Run a command with inherited stdin and captured, redacted text output.
+    /// Output is emitted after process exit so credentials split across writes
+    /// cannot bypass the text filter. This is not suitable for interactive
+    /// full-screen programs that require a live stdout/stderr terminal.
     pub fn run_command(
         &self,
         policy: &Policy,
@@ -162,10 +171,20 @@ impl Workspace {
         args: &[String],
     ) -> Result<std::process::ExitStatus, GuardError> {
         enforce(policy, Operation::Command, program)?;
-        Ok(Command::new(program)
+        let output = Command::new(program)
             .args(args)
             .current_dir(&self.root)
-            .status()?)
+            .stdin(Stdio::inherit())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .output()?;
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        io::stdout().write_all(redaction::redact(&stdout).as_bytes())?;
+        io::stderr().write_all(redaction::redact(&stderr).as_bytes())?;
+        io::stdout().flush()?;
+        io::stderr().flush()?;
+        Ok(output.status)
     }
 }
 
@@ -207,6 +226,17 @@ mod tests {
             .write_file(Path::new("notes.txt"), "safe")
             .unwrap();
         assert_eq!(workspace.read_file(Path::new("notes.txt")).unwrap(), "safe");
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn redacts_secrets_from_file_reads() {
+        let root = temp_workspace();
+        fs::write(root.join("config.env"), "API_TOKEN=abc123").unwrap();
+        let workspace = Workspace::open(&root).unwrap();
+        let output = workspace.read_file(Path::new("config.env")).unwrap();
+        assert!(!output.contains("abc123"));
+        assert!(output.contains("[REDACTED]"));
         fs::remove_dir_all(root).unwrap();
     }
 

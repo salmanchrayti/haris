@@ -1,7 +1,7 @@
 //! Haris command-line application.
 
 pub mod audit;
-pub mod policy;
+pub mod policy;\npub mod redaction;
 pub mod sha256;
 pub mod snapshots;
 pub mod workspace;
@@ -154,7 +154,7 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
                 event,
                 details,
             } => {
-                let result = AuditLog::append(&log, &event, &details)?;
+                let safe_details = redaction::redact(&details);\n                let result = AuditLog::append(&log, &event, &safe_details)?;
                 println!(
                     "Appended record {}. Chain head: {}",
                     result.records, result.final_hash
