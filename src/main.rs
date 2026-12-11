@@ -11,7 +11,11 @@ use clap::{Parser, Subcommand};
 use policy::Policy;
 
 #[derive(Debug, Parser)]
-#[command(name = "haris", version, about = "A security guard for AI coding agents")]
+#[command(
+    name = "haris",
+    version,
+    about = "A security guard for AI coding agents"
+)]
 struct Cli {
     #[command(subcommand)]
     command: Commands,
