@@ -1,4 +1,4 @@
-use std::{fs, io::Write, process::{Command, Stdio}};
+use std::{\n    fs,\n    io::Write,\n    process::{Command, Stdio},\n};
 
 #[test]
 fn policy_check_accepts_valid_policy() {
@@ -38,7 +38,7 @@ fn ask_policy_file(directory: &std::path::Path) -> std::path::PathBuf {
     let path = directory.join("ask-policy.yml");
     fs::write(
         &path,
-        "version: 1\\nrules:\\n  - name: ask-read\\n    operation: file_read\\n    resource: secret.txt\\n    decision: ask\\n",
+        "version: 1\nrules:\n  - name: ask-read\n    operation: file_read\n    resource: secret.txt\n    decision: ask\n",
     )
     .unwrap();
     path
@@ -84,10 +84,10 @@ fn ask_policy_allows_once_after_explicit_input() {
         .stdin
         .take()
         .unwrap()
-        .write_all(b"a\\n")
+        .write_all(b"a\n")
         .unwrap();
     let output = child.wait_with_output().unwrap();
-    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    assert!(\n        output.status.success(),\n        "{}",\n        String::from_utf8_lossy(&output.stderr)\n    );
     assert!(String::from_utf8_lossy(&output.stdout).contains("approved-content"));
     let _ = fs::remove_dir_all(workspace);
 }
