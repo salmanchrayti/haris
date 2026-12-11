@@ -43,6 +43,7 @@ Haris is an open-source Rust project created and developed by Salman Chrayti. It
 | 8 | Optional OS-level sandboxing | Implemented on `main` (Linux/Bubblewrap adapter) |
 | 9 | Release engineering | Implemented on `main` |
 | 10 | Independently retained audit checkpoints | Implemented on `main` |
+| 11 | Automatic audit integration | In development |
 
 Phases 0–10 are present on `main`. The development work was merged from `phase-6/approval-tui` into `main` in December 2026. Do not assume a feature provides protection beyond its documented and tested scope.
 
@@ -64,6 +65,7 @@ rules:
   - name: allow-git-status
     operation: command
     resource: git
+    arguments: [status]
     decision: allow
 ```
 
@@ -92,7 +94,7 @@ The policy resource must exactly match the path argument (for example, `src/main
 haris run --policy ./haris.yml --workspace ./project -- git status
 ```
 
-The policy resource is the executable name (here, `git`). Haris does not invoke a shell or interpret shell syntax. Arguments are passed directly to the executable. A policy decision of `allow` runs immediately; `ask` requests operator approval; `deny` blocks execution.
+The policy matches the executable and its complete argument vector. For `git status`, include `arguments: [status]`; omitting `arguments` matches only a zero-argument invocation. Haris does not invoke a shell or interpret shell syntax. A policy decision of `allow` runs immediately; `ask` requests operator approval; `deny` blocks execution.
 
 **Important limitation:** setting the child's working directory does not confine the child process to that directory. The child inherits the caller's operating-system privileges, environment, and ordinary access to host resources. Do not allow untrusted or arbitrary executables and do not treat this feature as OS sandboxing. Network rules are not enforced in this phase.
 
@@ -176,6 +178,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for build, test, and contribution instruc
 ## 📚 Documentation
 
 - [Architecture overview](docs/architecture.md)
+- [Automatic audit integration (Phase 11)](docs/automatic-audit.md)
 - [MCP proxy setup and security boundaries](docs/mcp.md)
 - [OS-level sandboxing and platform support](docs/sandboxing.md)
 - [Release procedure and published artifacts](docs/releasing.md)

@@ -46,6 +46,7 @@ rules:
   - name: allow-git-status
     operation: command
     resource: git
+    arguments: [status]
     decision: allow
 \`\`\`
 

@@ -13,7 +13,8 @@ use std::{
 use serde_yaml_ng::Value;
 
 use crate::{
-    approval::{authorize_with_io, ApprovalSession},
+    approval::{authorize_command_with_io, authorize_with_io, command_resource, ApprovalSession},
+    audit::AuditLog,
     policy::{Decision, Operation, Policy},
     workspace::Workspace,
 };
@@ -24,6 +25,7 @@ pub fn run_server(
     policy_path: &Path,
     workspace_path: &Path,
     sandboxed: bool,
+    audit_log: Option<&Path>,
 ) -> Result<(), Box<dyn Error>> {
     let policy = Policy::from_path(policy_path)?;
     let workspace = Workspace::open(workspace_path)?;
@@ -38,9 +40,14 @@ pub fn run_server(
         if line.trim().is_empty() {
             continue;
         }
-        if let Some(response) =
-            handle_message(&line, &policy, &workspace, &mut approvals, sandboxed)
-        {
+        if let Some(response) = handle_message(
+            &line,
+            &policy,
+            &workspace,
+            &mut approvals,
+            sandboxed,
+            audit_log,
+        ) {
             writeln!(output, "{response}")?;
             output.flush()?;
         }
@@ -54,6 +61,7 @@ fn handle_message(
     workspace: &Workspace,
     approvals: &mut ApprovalSession,
     sandboxed: bool,
+    audit_log: Option<&Path>,
 ) -> Option<String> {
     let message: Value = match serde_yaml_ng::from_str(source) {
         Ok(value) => value,
@@ -94,14 +102,47 @@ fn handle_message(
             let arguments = params
                 .and_then(|value| mapping_get(value, "arguments"))
                 .unwrap_or(&Value::Null);
-            let result = match name {
-                Some("read_file") => call_read(arguments, policy, workspace, approvals),
-                Some("write_file") => call_write(arguments, policy, workspace, approvals),
-                Some("run_command") => {
-                    call_command(arguments, policy, workspace, approvals, sandboxed)
-                }
-                Some(other) => Err(format!("Unknown Haris tool: {other}")),
-                None => Err("tools/call requires params.name".to_owned()),
+            let tool_name = name.unwrap_or("<missing>");
+            let started = AuditLog::record(
+                audit_log,
+                "mcp.tool_call.started",
+                &format!("tool={tool_name:?}"),
+            )
+            .map_err(|error| error.to_string());
+            let result = match started {
+                Err(error) => Err(format!("audit log unavailable; tool call denied: {error}")),
+                Ok(()) => match name {
+                    Some("read_file") => {
+                        call_read(arguments, policy, workspace, approvals, audit_log)
+                    }
+                    Some("write_file") => {
+                        call_write(arguments, policy, workspace, approvals, audit_log)
+                    }
+                    Some("run_command") => call_command(
+                        arguments,
+                        policy,
+                        workspace,
+                        approvals,
+                        sandboxed,
+                        audit_log,
+                    ),
+                    Some(other) => Err(format!("Unknown Haris tool: {other}")),
+                    None => Err("tools/call requires params.name".to_owned()),
+                },
+            };
+            let outcome = if result.is_ok() {
+                "mcp.tool_call.succeeded"
+            } else {
+                "mcp.tool_call.failed"
+            };
+            let audit_result = AuditLog::record(
+                audit_log,
+                outcome,
+                &format!("tool={tool_name:?}"),
+            );
+            let result = match audit_result {
+                Ok(()) => result,
+                Err(error) => Err(format!("tool result could not be audited: {error}")),
             };
             Some(tool_response(&id_json, result))
         }
@@ -114,9 +155,17 @@ fn call_read(
     policy: &Policy,
     workspace: &Workspace,
     approvals: &mut ApprovalSession,
+    audit_log: Option<&Path>,
 ) -> Result<String, String> {
     let path = required_string(arguments, "path")?;
-    authorize_tool(policy, Operation::FileRead, &path, approvals)?;
+    authorize_tool(
+        policy,
+        Operation::FileRead,
+        &path,
+        None,
+        approvals,
+        audit_log,
+    )?;
     workspace
         .read_file(Path::new(&path))
         .map_err(|error| error.to_string())
@@ -127,10 +176,18 @@ fn call_write(
     policy: &Policy,
     workspace: &Workspace,
     approvals: &mut ApprovalSession,
+    audit_log: Option<&Path>,
 ) -> Result<String, String> {
     let path = required_string(arguments, "path")?;
     let contents = required_string(arguments, "contents")?;
-    authorize_tool(policy, Operation::FileWrite, &path, approvals)?;
+    authorize_tool(
+        policy,
+        Operation::FileWrite,
+        &path,
+        None,
+        approvals,
+        audit_log,
+    )?;
     workspace
         .write_file(Path::new(&path), &contents)
         .map_err(|error| error.to_string())?;
@@ -143,6 +200,7 @@ fn call_command(
     workspace: &Workspace,
     approvals: &mut ApprovalSession,
     sandboxed: bool,
+    audit_log: Option<&Path>,
 ) -> Result<String, String> {
     let program = required_string(arguments, "program")?;
     let args_value = mapping_get(arguments, "args")
@@ -158,14 +216,49 @@ fn call_command(
         })
         .collect::<Result<Vec<_>, _>>()?;
 
-    authorize_tool(policy, Operation::Command, &program, approvals)?;
+    authorize_tool(
+        policy,
+        Operation::Command,
+        &program,
+        Some((&program, &args)),
+        approvals,
+        audit_log,
+    )?;
+    AuditLog::record(
+        audit_log,
+        "command.started",
+        &format!("program={program:?} sandboxed={sandboxed}"),
+    )
+    .map_err(|error| format!("audit log unavailable; command not launched: {error}"))?;
     let output = if sandboxed {
         workspace.run_command_captured_sandboxed(&program, &args)
     } else {
         workspace.run_command_captured(&program, &args)
-    }
-    .map_err(|error| error.to_string())?;
+    };
+    let output = match output {
+        Ok(output) => output,
+        Err(error) => {
+            AuditLog::record(
+                audit_log,
+                "command.failed",
+                &format!("program={program:?} error={error}"),
+            )
+            .map_err(|audit_error| {
+                format!("command failed and audit logging failed: {audit_error}")
+            })?;
+            return Err(error.to_string());
+        }
+    };
     let code = output.status.code().unwrap_or(-1);
+    AuditLog::record(
+        audit_log,
+        "command.exited",
+        &format!(
+            "program={program:?} exit_code={code} success={}",
+            output.status.success()
+        ),
+    )
+    .map_err(|error| format!("command completed but audit logging failed: {error}"))?;
     Ok(format!(
         "exit_code: {code}\nstdout:\n{}\nstderr:\n{}",
         output.stdout, output.stderr
@@ -176,38 +269,84 @@ fn authorize_tool(
     policy: &Policy,
     operation: Operation,
     resource: &str,
+    command: Option<(&str, &[String])>,
     approvals: &mut ApprovalSession,
+    audit_log: Option<&Path>,
 ) -> Result<(), String> {
-    if policy.decide(operation, resource) == Decision::Ask
-        && !approvals.is_remembered(operation, resource)
+    let audit_resource = command
+        .map(|(program, args)| command_resource(program, args))
+        .unwrap_or_else(|| resource.to_owned());
+    let decision = command
+        .map(|(program, args)| policy.decide_command(program, args))
+        .unwrap_or_else(|| policy.decide(operation, resource));
+    AuditLog::record(
+        audit_log,
+        "policy.decision",
+        &format!("operation={operation:?} resource={audit_resource:?} decision={decision:?}"),
+    )
+    .map_err(|error| format!("audit log unavailable; operation denied: {error}"))?;
+    let result = if decision == Decision::Ask
+        && !approvals.is_remembered(operation, &audit_resource)
     {
         let (input, output) = open_terminal().map_err(|error| {
             format!("approval required but no controlling terminal is available; denied: {error}")
         })?;
         let mut input = BufReader::new(input);
         let mut output = BufWriter::new(output);
-        authorize_with_io(
-            policy,
-            operation,
-            resource,
-            approvals,
-            &mut input,
-            &mut output,
-        )
-        .map_err(|error| error.to_string())
+        match command {
+            Some((program, args)) => {
+                authorize_command_with_io(policy, program, args, approvals, &mut input, &mut output)
+            }
+            None => authorize_with_io(
+                policy,
+                operation,
+                resource,
+                approvals,
+                &mut input,
+                &mut output,
+            ),
+        }
     } else {
-        let mut no_input = io::Cursor::new(&b""[..]);
-        let mut no_output = io::sink();
-        authorize_with_io(
-            policy,
-            operation,
-            resource,
-            approvals,
-            &mut no_input,
-            &mut no_output,
-        )
-        .map_err(|error| error.to_string())
-    }
+        let mut input = io::Cursor::new(&b""[..]);
+        let mut output = io::sink();
+        match command {
+            Some((program, args)) => {
+                authorize_command_with_io(policy, program, args, approvals, &mut input, &mut output)
+            }
+            None => authorize_with_io(
+                policy,
+                operation,
+                resource,
+                approvals,
+                &mut input,
+                &mut output,
+            ),
+        }
+    };
+    result.map_err(|error| {
+        let event = if decision == Decision::Ask {
+            "approval.denied"
+        } else {
+            "authorization.denied"
+        };
+        let _ = AuditLog::record(
+            audit_log,
+            event,
+            &format!("operation={operation:?} resource={audit_resource:?}"),
+        );
+        error.to_string()
+    })?;
+    let event = if decision == Decision::Ask {
+        "approval.granted"
+    } else {
+        "authorization.granted"
+    };
+    AuditLog::record(
+        audit_log,
+        event,
+        &format!("operation={operation:?} resource={audit_resource:?}"),
+    )
+    .map_err(|error| format!("audit log unavailable after authorization: {error}"))
 }
 
 #[cfg(unix)]
@@ -330,6 +469,7 @@ mod tests {
             &workspace,
             &mut approvals,
             false,
+            None,
         )
         .unwrap();
         assert!(response.contains("\"read_file\""));
@@ -349,6 +489,7 @@ mod tests {
             &workspace,
             &mut approvals,
             false,
+            None,
         )
         .is_none());
     }
@@ -364,9 +505,43 @@ mod tests {
             &workspace,
             &mut approvals,
             false,
+            None,
         )
         .unwrap();
         assert!(response.contains("\"isError\":true"));
         assert!(response.contains("Unknown Haris tool"));
+    }
+
+    #[test]
+    fn records_mcp_policy_denials_and_tool_failures() {
+        use std::{
+            fs,
+            time::{SystemTime, UNIX_EPOCH},
+        };
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let log = std::env::temp_dir().join(format!("haris-mcp-audit-{nonce}.jsonl"));
+        let policy = Policy::parse("version: 1\nrules: []").unwrap();
+        let workspace = Workspace::open(std::env::current_dir().unwrap().as_path()).unwrap();
+        let mut approvals = ApprovalSession::default();
+        let response = handle_message(
+            r#"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"read_file","arguments":{"path":"secret.txt"}}}"#,
+            &policy,
+            &workspace,
+            &mut approvals,
+            false,
+            Some(&log),
+        )
+        .unwrap();
+        assert!(response.contains("\"isError\":true"));
+        let verified = AuditLog::verify(&log).unwrap();
+        assert_eq!(verified.records, 4);
+        let stored = fs::read_to_string(&log).unwrap();
+        assert!(stored.contains("policy.decision"));
+        assert!(stored.contains("authorization.denied"));
+        assert!(stored.contains("mcp.tool_call.failed"));
+        fs::remove_file(log).unwrap();
     }
 }

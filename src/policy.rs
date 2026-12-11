@@ -27,6 +27,8 @@ pub struct Rule {
     pub name: String,
     pub operation: Operation,
     pub resource: String,
+    #[serde(default)]
+    pub arguments: Vec<String>,
     pub decision: Decision,
 }
 
@@ -73,7 +75,11 @@ impl Policy {
             if !names.insert(rule.name.as_str()) {
                 return Err(PolicyError::DuplicateName(rule.name.clone()));
             }
-            if !targets.insert((rule.operation, rule.resource.as_str())) {
+            if !targets.insert((
+                rule.operation,
+                rule.resource.as_str(),
+                rule.arguments.as_slice(),
+            )) {
                 return Err(PolicyError::DuplicateTarget {
                     operation: rule.operation,
                     resource: rule.resource.clone(),
@@ -81,6 +87,20 @@ impl Policy {
             }
         }
         Ok(())
+    }
+
+    /// Match a command against its executable and complete argument vector.
+    /// An omitted YAML `arguments` field matches only a zero-argument invocation.
+    pub fn decide_command(&self, program: &str, arguments: &[String]) -> Decision {
+        self.rules
+            .iter()
+            .find(|rule| {
+                rule.operation == Operation::Command
+                    && rule.resource == program
+                    && rule.arguments.as_slice() == arguments
+            })
+            .map(|rule| rule.decision)
+            .unwrap_or(Decision::Deny)
     }
 
     pub fn decide(&self, operation: Operation, resource: &str) -> Decision {
@@ -209,6 +229,30 @@ rules:
         ));
         assert!(matches!(
             Policy::parse(duplicate_target),
+            Err(PolicyError::DuplicateTarget { .. })
+        ));
+    }
+
+    #[test]
+    fn command_rules_match_the_entire_argument_vector() {
+        let policy = Policy::parse(
+            "version: 1\nrules:\n  - name: git-status\n    operation: command\n    resource: git\n    arguments: [status, --short]\n    decision: allow\n  - name: git-reset\n    operation: command\n    resource: git\n    arguments: [reset, --hard]\n    decision: deny\n",
+        )
+        .unwrap();
+        let allowed = vec!["status".to_owned(), "--short".to_owned()];
+        let altered = vec!["status".to_owned()];
+        let destructive = vec!["reset".to_owned(), "--hard".to_owned()];
+        assert_eq!(policy.decide_command("git", &allowed), Decision::Allow);
+        assert_eq!(policy.decide_command("git", &altered), Decision::Deny);
+        assert_eq!(policy.decide_command("git", &destructive), Decision::Deny);
+        assert_eq!(policy.decide_command("cargo", &allowed), Decision::Deny);
+    }
+
+    #[test]
+    fn rejects_duplicate_command_argument_targets() {
+        let duplicate = "version: 1\nrules:\n  - name: first\n    operation: command\n    resource: git\n    arguments: [status]\n    decision: allow\n  - name: second\n    operation: command\n    resource: git\n    arguments: [status]\n    decision: deny\n";
+        assert!(matches!(
+            Policy::parse(duplicate),
             Err(PolicyError::DuplicateTarget { .. })
         ));
     }

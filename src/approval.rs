@@ -79,6 +79,59 @@ pub fn authorize(
     )
 }
 
+pub fn command_resource(program: &str, arguments: &[String]) -> String {
+    if arguments.is_empty() {
+        program.to_owned()
+    } else {
+        format!(
+            "{} {}",
+            program,
+            arguments
+                .iter()
+                .map(|arg| format!("{arg:?}"))
+                .collect::<Vec<_>>()
+                .join(" ")
+        )
+    }
+}
+
+pub fn authorize_command(
+    policy: &Policy,
+    program: &str,
+    arguments: &[String],
+    session: &mut ApprovalSession,
+) -> Result<(), ApprovalError> {
+    let stdin = io::stdin();
+    let stdout = io::stdout();
+    authorize_command_with_io(
+        policy,
+        program,
+        arguments,
+        session,
+        &mut stdin.lock(),
+        &mut stdout.lock(),
+    )
+}
+
+pub fn authorize_command_with_io<R: BufRead + ?Sized, W: Write + ?Sized>(
+    policy: &Policy,
+    program: &str,
+    arguments: &[String],
+    session: &mut ApprovalSession,
+    input: &mut R,
+    output: &mut W,
+) -> Result<(), ApprovalError> {
+    let resource = command_resource(program, arguments);
+    authorize_decision_with_io(
+        policy.decide_command(program, arguments),
+        Operation::Command,
+        &resource,
+        session,
+        input,
+        output,
+    )
+}
+
 /// Authorize using caller-provided streams. MCP stdio servers use a separate
 /// terminal device for approval so protocol messages remain on stdin/stdout.
 pub fn authorize_with_io<R: BufRead, W: Write>(
@@ -89,7 +142,25 @@ pub fn authorize_with_io<R: BufRead, W: Write>(
     input: &mut R,
     output: &mut W,
 ) -> Result<(), ApprovalError> {
-    match policy.decide(operation, resource) {
+    authorize_decision_with_io(
+        policy.decide(operation, resource),
+        operation,
+        resource,
+        session,
+        input,
+        output,
+    )
+}
+
+fn authorize_decision_with_io<R: BufRead + ?Sized, W: Write + ?Sized>(
+    decision: Decision,
+    operation: Operation,
+    resource: &str,
+    session: &mut ApprovalSession,
+    input: &mut R,
+    output: &mut W,
+) -> Result<(), ApprovalError> {
+    match decision {
         Decision::Allow => Ok(()),
         Decision::Deny => Err(ApprovalError::Denied {
             operation,
@@ -100,7 +171,7 @@ pub fn authorize_with_io<R: BufRead, W: Write>(
     }
 }
 
-fn prompt<R: BufRead, W: Write>(
+fn prompt<R: BufRead + ?Sized, W: Write + ?Sized>(
     operation: Operation,
     resource: &str,
     session: &mut ApprovalSession,
@@ -193,6 +264,21 @@ mod tests {
         assert!(authorize(&policy, Operation::Command, "git", &mut session).is_ok());
         assert!(!session.contains(Operation::Command, "cargo"));
         assert!(!session.contains(Operation::FileRead, "git"));
+    }
+
+    #[test]
+    fn command_approval_is_bound_to_the_exact_argument_vector() {
+        let policy = Policy::parse(
+            "version: 1\nrules:\n  - name: allow-status\n    operation: command\n    resource: git\n    arguments: [status]\n    decision: allow\n",
+        ).unwrap();
+        let status = vec!["status".to_owned()];
+        let reset = vec!["reset".to_owned(), "--hard".to_owned()];
+        assert!(
+            authorize_command(&policy, "git", &status, &mut ApprovalSession::default()).is_ok()
+        );
+        assert!(
+            authorize_command(&policy, "git", &reset, &mut ApprovalSession::default()).is_err()
+        );
     }
 
     #[test]
