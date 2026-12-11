@@ -1,0 +1,51 @@
+name: Desktop Windows Build
+
+on:
+  push:
+    branches:
+      - "phase-13/desktop-gui"
+    paths:
+      - "desktop/**"
+      - "src/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - ".github/workflows/desktop-windows.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: haris-desktop-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-windows:
+    name: Build Windows desktop installer
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v5
+
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Generate desktop dependency lockfile
+        working-directory: desktop/src-tauri
+        run: cargo generate-lockfile
+
+      - name: Install Tauri CLI
+        run: cargo install tauri-cli --locked
+
+      - name: Build NSIS installer
+        working-directory: desktop/src-tauri
+        run: cargo tauri build --locked --bundles nsis
+
+      - name: Upload Windows installer
+        uses: actions/upload-artifact@v6
+        with:
+          name: haris-desktop-windows-x86_64
+          path: desktop/src-tauri/target/release/bundle/nsis/*.exe
+          if-no-files-found: error
+          retention-days: 14
