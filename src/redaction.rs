@@ -192,7 +192,6 @@ pub fn redact(input: &str) -> String {
         if line.ends_with('\n') {
             output.push('\n');
         }
-        let _ = index;
     }
     output
 }

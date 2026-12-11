@@ -83,7 +83,10 @@ impl AuditLog {
             }
         };
 
-        let safe_event = redaction::redact(event);\n        let safe_details = redaction::redact(details);\n\n        let timestamp = SystemTime::now()
+        let safe_event = redaction::redact(event);
+        let safe_details = redaction::redact(details);
+
+        let timestamp = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_err(|_| AuditError::Clock)?
             .as_secs();
@@ -94,8 +97,8 @@ impl AuditLog {
             "{{\"sequence\":{},\"timestamp\":{},\"event\":{},\"details\":{},\"previous_hash\":{},\"hash\":{}}}\n",
             sequence,
             timestamp,
-            json_string(event),
-            json_string(details),
+            json_string(&safe_event),
+            json_string(&safe_details),
             json_string(&previous_hash),
             json_string(&hash)
         );

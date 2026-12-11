@@ -1,7 +1,8 @@
 //! Haris command-line application.
 
 pub mod audit;
-pub mod policy;\npub mod redaction;
+pub mod policy;
+pub mod redaction;
 pub mod sha256;
 pub mod snapshots;
 pub mod workspace;
