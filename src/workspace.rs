@@ -187,6 +187,35 @@ mod tests {
         fs::remove_dir_all(root).unwrap();
     }
 
+
+    #[test]
+    fn policy_gate_fails_closed_for_ask_and_deny() {
+        use crate::policy::Policy;
+        let policy = Policy::parse(
+            "version: 1\nrules:\n  - name: review\n    operation: file_read\n    resource: notes.txt\n    decision: ask\n",
+        )
+        .unwrap();
+        assert!(matches!(
+            enforce(&policy, Operation::FileRead, "notes.txt"),
+            Err(GuardError::PolicyDenied { decision: Decision::Ask, .. })
+        ));
+        assert!(matches!(
+            enforce(&policy, Operation::FileRead, "other.txt"),
+            Err(GuardError::PolicyDenied { decision: Decision::Deny, .. })
+        ));
+    }
+
+    #[test]
+    fn policy_gate_allows_only_exact_resources() {
+        use crate::policy::Policy;
+        let policy = Policy::parse(
+            "version: 1\nrules:\n  - name: read-note\n    operation: file_read\n    resource: notes.txt\n    decision: allow\n",
+        )
+        .unwrap();
+        assert!(enforce(&policy, Operation::FileRead, "notes.txt").is_ok());
+        assert!(enforce(&policy, Operation::FileRead, "notes.txt.bak").is_err());
+    }
+
     #[cfg(unix)]
     #[test]
     fn rejects_symlink_escape() {
