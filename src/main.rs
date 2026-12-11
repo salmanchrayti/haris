@@ -96,13 +96,13 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
             );
         }
         Commands::File { command } => match command {
-            FileCommands::Read { policy, workspace, path } => {
+            FileCommands::Read {\n                policy,\n                workspace,\n                path,\n            } => {
                 let policy = Policy::from_path(&policy)?;
                 enforce(&policy, Operation::FileRead, &path.to_string_lossy())?;
                 let workspace = Workspace::open(&workspace)?;
                 print!("{}", workspace.read_file(&path)?);
             }
-            FileCommands::Write { policy, workspace, path, contents } => {
+            FileCommands::Write {\n                policy,\n                workspace,\n                path,\n                contents,\n            } => {
                 let policy = Policy::from_path(&policy)?;
                 enforce(&policy, Operation::FileWrite, &path.to_string_lossy())?;
                 let workspace = Workspace::open(&workspace)?;
@@ -110,7 +110,7 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
                 println!("Wrote {}", path.display());
             }
         },
-        Commands::Run { policy, workspace, command } => {
+        Commands::Run {\n            policy,\n            workspace,\n            command,\n        } => {
             let (program, args) = command.split_first().ok_or("missing executable")?;
             let policy = Policy::from_path(&policy)?;
             let workspace = Workspace::open(&workspace)?;
