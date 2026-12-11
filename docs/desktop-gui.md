@@ -27,10 +27,17 @@ Use a separate Tauri 2 desktop package that depends on Haris as a Rust library:
 
 1. **13.1 — Core library boundary:** extract modules into `src/lib.rs`; keep CLI behavior and command syntax unchanged; add regression checks.
 2. **13.2 — Desktop shell:** add the Tauri 2 application and a minimal polished window, with no privileged operation exposed yet.
-3. **13.3 — Policy and workspace setup:** provide safe policy selection/validation and workspace selection, with clear status and errors.
+3. **13.3 — Policy and workspace setup:** validate an explicitly entered policy path and workspace folder through the shared Rust core; retain successful selections in application memory only; clear a previous selection when a new validation fails. No execution or file mutation is exposed in this step.
 4. **13.4 — Guarded actions and approvals:** expose only typed operations backed by the shared core; implement explicit GUI approval decisions and fail-closed handling.
 5. **13.5 — Audit and recovery views:** display audit events and snapshot/rollback workflows with confirmations for destructive actions.
 6. **13.6 — Packaging and release:** build and verify Windows, macOS, and Linux desktop packages where supported; publish a new release only after platform checks pass.
+
+## Phase 13.3 implementation boundary
+
+- The desktop backend validates policy files with `Policy::from_path` and workspace folders with `Workspace::open`.
+- Successfully validated `Policy` and `Workspace` values are held in Tauri-managed application memory; they are not persisted across restarts.
+- A failed replacement attempt clears the previous in-memory selection, preventing stale state from being presented as the newly selected configuration.
+- The frontend receives summaries only. It cannot read arbitrary files, write files, or execute commands through these setup commands.
 
 ## Security requirements
 

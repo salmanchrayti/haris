@@ -1,9 +1,19 @@
-use std::path::PathBuf;
+use std::{
+    path::PathBuf,
+    sync::Mutex,
+};
 
 use haris::{
     policy::{Decision, Policy},
     workspace::Workspace,
 };
+use tauri::State;
+
+#[derive(Default)]
+struct SetupState {
+    policy: Mutex<Option<Policy>>,
+    workspace: Mutex<Option<Workspace>>,
+}
 
 #[derive(serde::Serialize)]
 struct PolicySummary {
@@ -21,7 +31,15 @@ struct WorkspaceSummary {
 }
 
 #[tauri::command]
-fn validate_policy(path: String) -> Result<PolicySummary, String> {
+fn validate_policy(path: String, state: State<'_, SetupState>) -> Result<PolicySummary, String> {
+    {
+        let mut active = state
+            .policy
+            .lock()
+            .map_err(|_| "Policy state is unavailable; restart Haris.".to_owned())?;
+        *active = None;
+    }
+
     let requested = PathBuf::from(path.trim());
     if requested.as_os_str().is_empty() {
         return Err("Enter the path to a policy file.".to_owned());
@@ -51,25 +69,49 @@ fn validate_policy(path: String) -> Result<PolicySummary, String> {
         }
     }
 
+    let mut active = state
+        .policy
+        .lock()
+        .map_err(|_| "Policy state is unavailable; restart Haris.".to_owned())?;
+    *active = Some(policy);
     Ok(summary)
 }
 
 #[tauri::command]
-fn validate_workspace(path: String) -> Result<WorkspaceSummary, String> {
+fn validate_workspace(
+    path: String,
+    state: State<'_, SetupState>,
+) -> Result<WorkspaceSummary, String> {
+    {
+        let mut active = state
+            .workspace
+            .lock()
+            .map_err(|_| "Workspace state is unavailable; restart Haris.".to_owned())?;
+        *active = None;
+    }
+
     let requested = PathBuf::from(path.trim());
     if requested.as_os_str().is_empty() {
         return Err("Enter the path to a workspace folder.".to_owned());
     }
 
     let workspace = Workspace::open(&requested).map_err(|error| error.to_string())?;
-    Ok(WorkspaceSummary {
+    let summary = WorkspaceSummary {
         path: workspace.root().display().to_string(),
-    })
+    };
+
+    let mut active = state
+        .workspace
+        .lock()
+        .map_err(|_| "Workspace state is unavailable; restart Haris.".to_owned())?;
+    *active = Some(workspace);
+    Ok(summary)
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .manage(SetupState::default())
         .invoke_handler(tauri::generate_handler![
             validate_policy,
             validate_workspace

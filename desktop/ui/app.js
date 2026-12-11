@@ -98,6 +98,8 @@ document.getElementById("validate-workspace").addEventListener("click", async ()
     document.getElementById("workspace-state").className = "state-pill neutral";
     document.getElementById("workspace-count").textContent = "—";
     document.getElementById("workspace-foot").textContent = "Workspace validation failed";
+    document.getElementById("sidebar-workspace-name").textContent = "No workspace";
+    document.getElementById("sidebar-workspace-status").textContent = "Not selected";
   } finally {
     button.disabled = false;
     button.innerHTML = 'Connect workspace <span>→</span>';
