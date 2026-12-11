@@ -20,10 +20,11 @@ Provide a desktop application for non-technical users while preserving CLI and M
 4. **13.4 — Guarded file actions and approvals:** expose typed read/write operations, explicit GUI approvals, and fail-closed audit handling.
 5. **13.5 — Audit integrity view:** verify the hash-chained JSONL audit log in the desktop app.
 6. **13.6 — Snapshot lifecycle:** add policy-gated snapshot creation and one-time human-confirmed restore.
+7. **13.8 — Native path selection:** add native file and folder pickers while retaining backend validation.
 
 ## Implemented capabilities
 
-- Load and validate a Haris YAML policy and connect a workspace through shared Rust types.
+- Load and validate a Haris YAML policy and connect a workspace through shared Rust types. Native pickers select `.yaml`/`.yml` policy files and workspace directories; Rust still canonicalizes and validates both selections.
 - Read and write workspace-relative files using shared Workspace path checks; read output is redacted by the core.
 - Enforce allow, ask, and deny policy decisions through shared authorize_with_decision.
 - Hold one pending approval in Rust memory, bound to a backend-generated request ID, operation, path, and exact write contents.

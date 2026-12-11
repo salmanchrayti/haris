@@ -4,6 +4,8 @@ The Tauri desktop frontend is a local control surface for the shared Haris Rust 
 
 ## Implemented desktop capabilities
 
+- Native file and folder pickers select YAML policy files and protected workspaces; selected paths are still validated by the Rust backend.
+
 - Load and validate a Haris YAML policy and connect a workspace through the shared Rust types.
 - Read and write workspace-relative files using shared workspace path checks; read output is redacted by the core.
 - Enforce exact allow, ask, and deny policy decisions through the shared authorize_with_decision API.
