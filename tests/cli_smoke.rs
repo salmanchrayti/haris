@@ -37,7 +37,6 @@ fn policy_check_rejects_invalid_policy() {
     assert!(String::from_utf8_lossy(&output.stderr).contains("invalid policy YAML"));
 }
 
-
 fn ask_policy_file(directory: &std::path::Path) -> std::path::PathBuf {
     let path = directory.join("ask-policy.yml");
     fs::write(
@@ -84,12 +83,7 @@ fn ask_policy_allows_once_after_explicit_input() {
         .stderr(Stdio::piped())
         .spawn()
         .expect("Haris should start");
-    child
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(b"a\n")
-        .unwrap();
+    child.stdin.take().unwrap().write_all(b"a\n").unwrap();
     let output = child.wait_with_output().unwrap();
     assert!(
         output.status.success(),
