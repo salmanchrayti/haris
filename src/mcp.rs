@@ -40,9 +40,14 @@ pub fn run_server(
         if line.trim().is_empty() {
             continue;
         }
-        if let Some(response) =
-            handle_message(&line, &policy, &workspace, &mut approvals, sandboxed, audit_log)
-        {
+        if let Some(response) = handle_message(
+            &line,
+            &policy,
+            &workspace,
+            &mut approvals,
+            sandboxed,
+            audit_log,
+        ) {
             writeln!(output, "{response}")?;
             output.flush()?;
         }
@@ -499,5 +504,4 @@ mod tests {
         assert!(stored.contains("mcp.tool_call.failed"));
         fs::remove_file(log).unwrap();
     }
-
 }

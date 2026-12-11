@@ -471,10 +471,7 @@ mod tests {
     #[test]
     fn configured_recording_fails_closed_when_log_cannot_be_written() {
         let missing_parent = temp_file().with_extension("missing").join("audit.jsonl");
-        assert!(
-            AuditLog::record(Some(&missing_parent), "operation.started", "safe").is_err()
-        );
+        assert!(AuditLog::record(Some(&missing_parent), "operation.started", "safe").is_err());
         assert!(AuditLog::record(None, "operation.started", "safe").is_ok());
     }
-
 }

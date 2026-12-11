@@ -264,7 +264,9 @@ impl Workspace {
             &format!("operation=Command resource={program:?}"),
         )
         .map_err(|error| {
-            GuardError::Approval(format!("audit log unavailable after authorization: {error}"))
+            GuardError::Approval(format!(
+                "audit log unavailable after authorization: {error}"
+            ))
         })?;
 
         let mut command = match self.command(program, args, sandboxed) {
@@ -289,7 +291,9 @@ impl Workspace {
             &format!("program={program:?} sandboxed={sandboxed}"),
         )
         .map_err(|error| {
-            GuardError::Approval(format!("audit log unavailable; command not launched: {error}"))
+            GuardError::Approval(format!(
+                "audit log unavailable; command not launched: {error}"
+            ))
         })?;
         let output = command
             .current_dir(&self.root)
@@ -324,7 +328,9 @@ impl Workspace {
             ),
         )
         .map_err(|error| {
-            GuardError::Approval(format!("command completed but audit logging failed: {error}"))
+            GuardError::Approval(format!(
+                "command completed but audit logging failed: {error}"
+            ))
         })?;
         let stdout = String::from_utf8_lossy(&output.stdout);
         let stderr = String::from_utf8_lossy(&output.stderr);

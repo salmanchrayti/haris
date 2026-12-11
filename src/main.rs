@@ -307,13 +307,7 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
                         log,
                     )?
                 } else {
-                    workspace.run_command_audited(
-                        &policy,
-                        program,
-                        args,
-                        &mut approvals,
-                        log,
-                    )?
+                    workspace.run_command_audited(&policy, program, args, &mut approvals, log)?
                 }
             } else if sandbox {
                 workspace.run_command_sandboxed(&policy, program, args, &mut approvals)?
