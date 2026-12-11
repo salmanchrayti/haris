@@ -92,7 +92,7 @@ haris run --policy ./haris.yml --workspace ./project -- git status
 
 The policy matches the executable and its complete argument vector. For `git status`, include `arguments: [status]`; omitting `arguments` matches only a zero-argument invocation. Haris does not invoke a shell or interpret shell syntax. A policy decision of `allow` runs immediately; `ask` requests operator approval; `deny` blocks execution.
 
-**Important limitation:** setting the child's working directory does not confine the child process to that directory. The child inherits the caller's operating-system privileges, environment, and ordinary access to host resources. Do not allow untrusted or arbitrary executables and do not treat this feature as OS sandboxing. Network rules are not enforced in this phase.
+**Important limitation:** setting the child's working directory does not confine the child process to that directory. The child inherits the caller's operating-system privileges, environment, and ordinary access to host resources. Do not allow untrusted or arbitrary executables and do not treat this feature as OS sandboxing. Network rules are not enforced in this implementation.
 
 ## 🧱 Optional OS-level sandboxing
 
@@ -109,7 +109,7 @@ This adapter is currently Linux-only. On macOS and Windows, `--sandbox` fails cl
 
 ## 🔍 Audit log
 
-Phase 3 provides a JSON Lines audit log. Each record includes a sequence number, Unix timestamp, event name, details, previous-record hash, and SHA-256 digest.
+a JSON Lines audit log. Each record includes a sequence number, Unix timestamp, event name, details, previous-record hash, and SHA-256 digest.
 
 Append a record:
 
@@ -132,11 +132,11 @@ haris log verify ./haris-audit.jsonl --checkpoint ./audit-head.checkpoint.json
 
 Checkpoint creation refuses to overwrite an existing file. Create a new checkpoint after later appends and preserve earlier checkpoints as needed. A checkpoint stored beside the log under the same attacker-controlled permissions does not protect against an attacker who can replace both files.
 
-Verification detects modified records, reordered records, broken links, and removed records from the middle of a chain. A missing final newline is treated as an incomplete record. **A valid suffix truncation cannot be detected without an independently retained checkpoint.** Use `haris log checkpoint` and retain the resulting file separately from the log. The current implementation assumes a single writer; concurrent appends must be serialized. The log is not protected against a privileged attacker who can rewrite the file and recompute the entire chain. Do not put secrets in event details even though Phase 5 applies best-effort redaction; unknown or transformed secrets may still pass through.
+Verification detects modified records, reordered records, broken links, and removed records from the middle of a chain. A missing final newline is treated as an incomplete record. **A valid suffix truncation cannot be detected without an independently retained checkpoint.** Use `haris log checkpoint` and retain the resulting file separately from the log. The current implementation assumes a single writer; concurrent appends must be serialized. The log is not protected against a privileged attacker who can rewrite the file and recompute the entire chain. Do not put secrets in event details even though best-effort redaction; unknown or transformed secrets may still pass through.
 
 ## 🔐 Secret redaction
 
-Phase 5 applies a best-effort text filter before workspace file contents are returned, before captured command stdout/stderr are displayed, and before audit event details are stored. It recognizes common credential assignments (such as `API_TOKEN`, `password`, and `client_secret`), bearer credentials, several common provider-token prefixes, and PEM private-key blocks.
+a best-effort text filter before workspace file contents are returned, before captured command stdout/stderr are displayed, and before audit event details are stored. It recognizes common credential assignments (such as `API_TOKEN`, `password`, and `client_secret`), bearer credentials, several common provider-token prefixes, and PEM private-key blocks.
 
 Command output is captured and emitted after the child exits so secrets split across separate writes can still be detected. Child stdin remains inherited, but interactive full-screen programs that require a live stdout/stderr terminal are not supported by this capture mode. Non-UTF-8 output is decoded lossily before filtering.
 
@@ -191,7 +191,7 @@ Haris is dual-licensed under either [Apache License, Version 2.0](LICENSE-APACHE
 
 ## 🙋 Human approval
 
-Phase 6 routes policy decisions marked `ask` through a terminal approval prompt before a file read, file write, or command launch. The prompt shows the requested operation and exact resource and offers three choices: allow once, allow and remember that exact pair for the current process session, or deny. A remembered approval never overrides a later explicit `deny` rule and is not persisted across process restarts.
+policy decisions marked `ask` through a terminal approval prompt before a file read, file write, or command launch. The prompt shows the requested operation and exact resource and offers three choices: allow once, allow and remember that exact pair for the current process session, or deny. A remembered approval never overrides a later explicit `deny` rule and is not persisted across process restarts.
 
 The approval UI uses ordinary line input and standard output; it does not switch the terminal into raw mode. It therefore works in regular shells, but it is not a full-screen keyboard-driven interface. Non-interactive input, end-of-file, and unrecognized answers are treated as denial. This phase does not add a daemon or a shared approval session across separate CLI invocations.
 
