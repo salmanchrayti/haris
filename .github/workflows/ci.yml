@@ -2,9 +2,12 @@ name: CI
 
 on:
   push:
-    branches: [main, "phase-**"]
+    branches: [main, "phase-3/audit-log"]
   pull_request:
-    branches: [main]
+    branches: [main, "phase-**"]
+    # Run automatically when a PR is opened, not on every subsequent push.
+    # Use the Actions "Run workflow" control to validate an updated PR head.
+    types: [opened, reopened, ready_for_review, synchronize]
   workflow_dispatch:
 
 permissions:
@@ -42,6 +45,13 @@ jobs:
         run: cargo clippy --all-targets --all-features -- -D warnings
       - name: Run tests
         run: cargo test --all-targets --all-features
+      - name: Upload resolved Cargo lockfile
+        if: matrix.os == 'ubuntu-latest'
+        uses: actions/upload-artifact@v6
+        with:
+          name: resolved-cargo-lock
+          path: Cargo.lock
+          if-no-files-found: error
 
   audit:
     name: Dependency audit

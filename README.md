@@ -4,7 +4,7 @@
 
 Haris is an open-source Rust tool designed to put an explicit, inspectable security boundary around AI coding agents. It aims to enforce configurable policies for file access, command execution, and network destinations; request human approval for sensitive actions; and maintain tamper-evident audit records.
 
-> **Development status:** Early development. Haris is not yet a security boundary and must not be relied on to protect sensitive systems. Features described as planned are not implemented until documented and tested as available.
+> **Development status:** Early development. Phases 1–9 provide policy validation, guarded file/command operations, hash-chained audit logs, snapshots and rollback, best-effort secret redaction, human approval, an MCP proxy, optional Linux Bubblewrap sandboxing, and tagged release automation. Phase 10 adds independently retained audit checkpoints. Without `--sandbox`, child processes still inherit the user's operating-system privileges and may access resources outside the workspace. Path checks can race with concurrent workspace changes. Do not rely on Haris alone to protect sensitive systems.
 
 ## Goals
 
@@ -19,42 +19,139 @@ Haris is an open-source Rust tool designed to put an explicit, inspectable secur
 
 ## Project status
 
-The repository is being built in small, reviewable phases. The initial scaffold establishes project governance and continuous integration. Policy enforcement and runtime protections are subsequent milestones.
-
 | Phase | Scope | Status |
 | --- | --- | --- |
-| 0 | Repository scaffold, governance, and CI | In progress |
-| 1 | YAML policy parser, validator, and `policy check` | Planned |
-| 2 | Guarded command runner and safe file access | Planned |
-| 3 | Hash-chained audit log and verification | Planned |
-| 4 | Session snapshots and rollback | Planned |
-| 5 | Secret detection and redaction | Planned |
-| 6 | Human approval TUI | Planned |
-| 7 | MCP proxy mode | Planned |
-| 8 | Optional OS-level sandboxing | Planned |
-| 9 | Release engineering | Planned |
+| 0 | Repository scaffold, governance, and CI | Complete |
+| 1 | YAML policy parser, validator, and `policy check` | Implemented on development branch |
+| 2 | Guarded command runner and safe file access | Implemented on development branch |
+| 3 | SHA-256 hash-chained JSONL audit log and verification | Implemented |
+| 4 | Session snapshots and rollback | Complete |
+| 5 | Secret detection and redaction | Complete |
+| 6 | Human approval terminal UI | Implemented on development branch |
+| 7 | MCP proxy mode with guarded read, write, and command tools | Implemented |
+| 8 | Optional OS-level sandboxing | Implemented (Linux/Bubblewrap adapter) |
+| 9 | Release engineering | Implemented |
+| 10 | Independently retained audit checkpoints | Implemented on development branch |
 
-Until a feature is implemented and covered by tests, do not assume it exists or provides protection.
+Phase 0 is on `main`. Phases 1–10 are implemented on the `phase-6/approval-tui` development branch and have not been merged into `main`. Do not assume a feature provides protection beyond its documented and tested scope.
 
-## Intended command-line interface
+## Policy format
 
-The planned CLI is:
+A policy document uses version 1 and exact-match rules:
 
-```text
-haris init
-haris run
-haris mcp
-haris log
-haris log verify
-haris rollback <session>
-haris policy check
+```yaml
+version: 1
+rules:
+  - name: read-source
+    operation: file_read
+    resource: src/main.rs
+    decision: allow
+  - name: edit-config
+    operation: file_write
+    resource: config/settings.toml
+    decision: ask
+  - name: allow-git-status
+    operation: command
+    resource: git
+    decision: allow
 ```
 
-The interface may evolve during early development.
+Supported operations are `file_read`, `file_write`, `command`, and `network`. Supported decisions are `allow`, `ask`, and `deny`. Rules match exact operation/resource pairs; unmatched requests default to `deny`. `ask` displays a terminal approval screen. The operator can allow once, allow the exact operation/resource pair for the current process session, or deny. Denial, invalid input, and end-of-file all fail closed.
 
-## Quick start
+Validate a policy with:
 
-There is no installable or production-ready Haris release yet. For now, see the development instructions in [CONTRIBUTING.md](CONTRIBUTING.md) and the security limitations in [SECURITY.md](SECURITY.md).
+```sh
+cargo run -- policy check ./haris.yml
+```
+
+## Guarded file access
+
+File paths are relative to the selected workspace. Absolute paths, parent-directory traversal, and symlink components are rejected. The parent directory must already exist for writes.
+
+```sh
+haris file read --policy ./haris.yml --workspace ./project src/main.rs
+haris file write --policy ./haris.yml --workspace ./project notes.txt "hello"
+```
+
+The policy resource must exactly match the path argument (for example, `src/main.rs`). Workspace checks are defense in depth, not race-free capability-based filesystem isolation.
+
+## Policy-gated command execution
+
+```sh
+haris run --policy ./haris.yml --workspace ./project -- git status
+```
+
+The policy resource is the executable name (here, `git`). Haris does not invoke a shell or interpret shell syntax. Arguments are passed directly to the executable. A policy decision of `allow` runs immediately; `ask` requests operator approval; `deny` blocks execution.
+
+**Important limitation:** setting the child's working directory does not confine the child process to that directory. The child inherits the caller's operating-system privileges, environment, and ordinary access to host resources. Do not allow untrusted or arbitrary executables and do not treat this feature as OS sandboxing. Network rules are not enforced in this phase.
+
+## Optional OS-level sandboxing (Phase 8)
+
+Command execution can be explicitly isolated on Linux with Bubblewrap. Install `bwrap`, then use `--sandbox`:
+
+~~~sh
+haris run --sandbox --policy ./haris.yml --workspace ./project -- git status
+haris mcp --sandbox --policy ./haris.yml --workspace ./project
+~~~
+
+The adapter creates isolated namespaces including a network namespace, mounts `/usr` read-only, mounts only the selected workspace as writable, provides `/dev`, `/proc`, and a temporary `/tmp`, and clears the inherited environment. The executable must resolve inside the workspace or `/usr`. If Bubblewrap is missing or sandbox setup fails, Haris refuses to run the command; it never silently falls back to ordinary execution.
+
+This adapter is currently Linux-only. On macOS and Windows, `--sandbox` fails closed until native adapters are implemented and reviewed. Sandboxing is opt-in and applies to command execution (including MCP `run_command`), not to Haris file operations. It does not impose CPU, memory, process-count, or disk quotas. See [sandboxing details](docs/sandboxing.md).
+
+## Audit log
+
+Phase 3 provides a JSON Lines audit log. Each record includes a sequence number, Unix timestamp, event name, details, previous-record hash, and SHA-256 digest.
+
+Append a record:
+
+```sh
+haris log append --log ./haris-audit.jsonl --event file_read --details "src/main.rs"
+```
+
+Verify the complete chain:
+
+```sh
+haris log verify ./haris-audit.jsonl
+```
+
+A hash chain alone cannot detect removal of a valid suffix. Create a checkpoint and retain it independently (for example, in a separate account or immutable storage):
+
+```sh
+haris log checkpoint ./haris-audit.jsonl --output ./audit-head.checkpoint.json
+haris log verify ./haris-audit.jsonl --checkpoint ./audit-head.checkpoint.json
+```
+
+Checkpoint creation refuses to overwrite an existing file. Create a new checkpoint after later appends and preserve earlier checkpoints as needed. A checkpoint stored beside the log under the same attacker-controlled permissions does not protect against an attacker who can replace both files.
+
+Verification detects modified records, reordered records, broken links, and removed records from the middle of a chain. A missing final newline is treated as an incomplete record. **A valid suffix truncation cannot be detected without an independently retained checkpoint.** Use `haris log checkpoint` and retain the resulting file separately from the log. The current implementation assumes a single writer; concurrent appends must be serialized. The log is not protected against a privileged attacker who can rewrite the file and recompute the entire chain. Do not put secrets in event details even though Phase 5 applies best-effort redaction; unknown or transformed secrets may still pass through.
+
+## Secret redaction
+
+Phase 5 applies a best-effort text filter before workspace file contents are returned, before captured command stdout/stderr are displayed, and before audit event details are stored. It recognizes common credential assignments (such as `API_TOKEN`, `password`, and `client_secret`), bearer credentials, several common provider-token prefixes, and PEM private-key blocks.
+
+Command output is captured and emitted after the child exits so secrets split across separate writes can still be detected. Child stdin remains inherited, but interactive full-screen programs that require a live stdout/stderr terminal are not supported by this capture mode. Non-UTF-8 output is decoded lossily before filtering.
+
+**Important limitations:** this is not a complete DLP system. Unknown token formats, secrets encoded or transformed by the program, credentials embedded in binary data, and patterns outside the supported heuristics may pass through. Heuristics can also redact ordinary text that resembles a credential. This does not scan or rewrite files on disk, environment variables, command arguments, snapshot contents, or arbitrary data sent over the network. Treat secret redaction as defense in depth, never as permission to expose credentials to an untrusted agent.
+
+## Workspace snapshots and rollback
+
+Keep the snapshot store outside the workspace so the snapshot does not capture itself:
+
+```sh
+haris snapshot create --workspace ./project --store ../haris-snapshots before-agent-run
+```
+
+Restore that session:
+
+```sh
+haris rollback --workspace ./project --store ../haris-snapshots before-agent-run
+```
+
+Snapshot creation rejects symbolic links and special filesystem entries rather than silently following or omitting them. It records regular-file SHA-256 hashes and a manifest. Rollback validates the complete snapshot before changing the live workspace, stages the replacement beside the workspace, then renames the old workspace aside before installing the staged copy. If installation fails, it attempts to restore the original directory. The snapshot store may be on another filesystem because files are copied; rollback staging and backup directories are created beside the workspace so the directory renames stay on the workspace filesystem. A process crash or power loss during the directory swap can still require manual recovery; rollback is not a filesystem transaction. Snapshot manifests are not signed, and an attacker able to modify both data and manifest can recompute hashes. File metadata such as ownership, ACLs, extended attributes, and timestamps is not preserved. Do not treat snapshots as a substitute for independent backups or version control.
+
+## Development
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for build, test, and contribution instructions. Review [SECURITY.md](SECURITY.md) for the current security limitations.
 
 ## Design principles
 
@@ -68,6 +165,9 @@ There is no installable or production-ready Haris release yet. For now, see the 
 ## Documentation
 
 - [Architecture overview](docs/architecture.md)
+- [MCP proxy setup and security boundaries](docs/mcp.md)
+- [OS-level sandboxing and platform support](docs/sandboxing.md)
+- [Release procedure and published artifacts](docs/releasing.md)
 - [Threat model](docs/threat-model.md)
 - [Security policy](SECURITY.md)
 - [Contributing guide](CONTRIBUTING.md)
@@ -75,13 +175,10 @@ There is no installable or production-ready Haris release yet. For now, see the 
 
 ## License
 
-Haris is dual-licensed under either:
+Haris is dual-licensed under either [Apache License, Version 2.0](LICENSE-APACHE) or [MIT License](LICENSE-MIT), at your option.
 
-- [Apache License, Version 2.0](LICENSE-APACHE), or
-- [MIT License](LICENSE-MIT),
+## Human approval
 
-at your option.
+Phase 6 routes policy decisions marked `ask` through a terminal approval prompt before a file read, file write, or command launch. The prompt shows the requested operation and exact resource and offers three choices: allow once, allow and remember that exact pair for the current process session, or deny. A remembered approval never overrides a later explicit `deny` rule and is not persisted across process restarts.
 
-## AI-assisted development
-
-Development of Haris is assisted by AI tools. Human maintainers remain responsible for reviewing, testing, and accepting all changes. AI assistance does not replace security review or establish that the software is safe.
+The approval UI uses ordinary line input and standard output; it does not switch the terminal into raw mode. It therefore works in regular shells, but it is not a full-screen keyboard-driven interface. Non-interactive input, end-of-file, and unrecognized answers are treated as denial. This phase does not add a daemon or a shared approval session across separate CLI invocations.

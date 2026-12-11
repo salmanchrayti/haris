@@ -36,7 +36,3 @@ Run `cargo run` to execute the current development binary. At this scaffold stag
 ## Security-sensitive changes
 
 Changes to policy evaluation, path resolution, process execution, secret handling, audit integrity, approvals, or sandboxing require especially careful review. Include adversarial tests and document residual risks. Never weaken a default-deny decision merely to make a test pass.
-
-## AI-assisted contributions
-
-AI tools may be used to assist development. Contributors are responsible for reviewing generated code, understanding its behavior, running tests, and disclosing material AI assistance where appropriate. Generated output is not presumed correct or secure.

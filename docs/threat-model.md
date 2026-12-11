@@ -29,9 +29,9 @@ This is an initial, evolving threat model for a project under development. It do
 - Human approval for sensitive operations.
 - Append-only audit events with cryptographic integrity verification.
 - Secret redaction before content is displayed or returned.
-- Optional operating-system sandboxing, with platform-specific guarantees documented.
+- Optional Linux command isolation through Bubblewrap namespaces (Phase 8); macOS and Windows remain unsupported and fail closed when sandboxing is requested.
 
-These mitigations are planned and must not be considered present until implemented and tested.
+These mitigations are planned and must not be considered present until implemented and tested. The Linux Bubblewrap command adapter is implemented in Phase 8 but remains opt-in; it is not a complete security boundary against kernel or host-level compromise.
 
 ## Out of scope / limitations
 
@@ -40,6 +40,8 @@ These mitigations are planned and must not be considered present until implement
 - A guarantee that arbitrary untrusted code is harmless.
 - Complete secret detection: heuristic redaction can miss unknown formats and can also produce false positives.
 - Strong isolation from same-user processes unless a platform-specific mechanism demonstrably provides it.
+- CPU, memory, process-count, and disk quotas (not provided by the Phase 8 adapter).
+- OS sandboxing on macOS and Windows (not implemented in Phase 8).
 
 ## Security validation
 

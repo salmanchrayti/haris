@@ -18,7 +18,3 @@
 - [ ] No secrets or sensitive data added
 - [ ] Security implications and residual risks documented
 - [ ] Denial and malformed-input paths tested where relevant
-
-## AI assistance
-
-<!-- Disclose material AI assistance, if applicable. -->
