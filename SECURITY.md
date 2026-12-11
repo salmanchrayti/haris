@@ -2,12 +2,14 @@
 
 ## Current security status
 
-Haris is in early development. Phase 1 validates policies; Phase 2 adds policy-gated file operations and command launching. These controls are not a complete security boundary:
+Haris is in early development. Phase 1 validates policies; Phase 2 adds policy-gated file operations and command launching; Phase 3 adds a JSONL audit log with a SHA-256 hash chain. These controls are not a complete security boundary:
 
 - File access rejects absolute paths, parent traversal, and symlink components, but standard path checks cannot eliminate time-of-check/time-of-use races against another process concurrently modifying the workspace.
 - Child processes run with the caller's operating-system privileges. Their working directory is set to the workspace, but they are not sandboxed and can access other host resources permitted to the caller.
 - Network policy decisions are not enforced.
-- Human approval, audit logging, snapshots, secret redaction, MCP proxying, and OS-level sandboxing are not implemented yet.
+- The audit log detects edits, reordering, and broken interior links, but cannot detect deletion of a valid suffix without an independently retained checkpoint. It is not signed or externally anchored. Concurrent writers must be serialized. A privileged attacker with write access can rewrite the log and recompute its hashes.
+- Event details are caller-supplied and are not automatically redacted. Do not write secrets to the audit log.
+- Human approval, snapshots, secret redaction, MCP proxying, and OS-level sandboxing are not implemented yet.
 
 Do not use Haris alone to protect sensitive systems or run untrusted executables.
 
