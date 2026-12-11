@@ -3,6 +3,7 @@
 pub mod audit;
 pub mod policy;
 pub mod sha256;
+pub mod snapshots;
 pub mod workspace;
 
 use std::{io::Write, path::PathBuf};
@@ -10,6 +11,7 @@ use std::{io::Write, path::PathBuf};
 use audit::AuditLog;
 use clap::{Parser, Subcommand};
 use policy::{Operation, Policy};
+use snapshots::{create as create_snapshot, rollback as rollback_snapshot};
 use workspace::{enforce, Workspace};
 
 #[derive(Debug, Parser)]
@@ -40,6 +42,22 @@ enum Commands {
         #[command(subcommand)]
         command: LogCommands,
     },
+    /// Create or restore a verified workspace snapshot.
+    Snapshot {
+        #[command(subcommand)]
+        command: SnapshotCommands,
+    },
+    /// Restore a workspace from a verified snapshot.
+    Rollback {
+        /// Workspace directory to replace.
+        #[arg(long)]
+        workspace: PathBuf,
+        /// Directory containing snapshots.
+        #[arg(long)]
+        store: PathBuf,
+        /// Session identifier to restore.
+        session: String,
+    },
     /// Run one executable (without shell parsing) after a policy check.
     Run {
         /// YAML policy file.
@@ -51,6 +69,18 @@ enum Commands {
         /// Executable followed by its arguments. Separate with --.
         #[arg(required = true, trailing_var_arg = true, allow_hyphen_values = true)]
         command: Vec<String>,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum SnapshotCommands {
+    /// Save the current workspace as a named session snapshot.
+    Create {
+        #[arg(long)]
+        workspace: PathBuf,
+        #[arg(long)]
+        store: PathBuf,
+        session: String,
     },
 }
 
@@ -138,6 +168,30 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
                 );
             }
         },
+        Commands::Snapshot { command } => match command {
+            SnapshotCommands::Create {
+                workspace,
+                store,
+                session,
+            } => {
+                let result = create_snapshot(&workspace, &store, &session)?;
+                println!(
+                    "Snapshot '{}' created: {} file(s), {} director(y/ies)",
+                    result.session, result.files, result.directories
+                );
+            }
+        },
+        Commands::Rollback {
+            workspace,
+            store,
+            session,
+        } => {
+            let result = rollback_snapshot(&workspace, &store, &session)?;
+            println!(
+                "Workspace restored from '{}': {} file(s), {} director(y/ies)",
+                result.session, result.files, result.directories
+            );
+        }
         Commands::File { command } => match command {
             FileCommands::Read {
                 policy,
