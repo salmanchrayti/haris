@@ -1,0 +1,19 @@
+[package]
+name = "haris-desktop"
+version = "0.1.0"
+description = "Haris desktop application"
+authors = ["Salman Chrayti"]
+edition = "2021"
+rust-version = "1.78"
+publish = false
+
+[lib]
+name = "haris_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "=2.6.3" }
+
+[dependencies]
+haris = { path = "../.." }
+tauri = { version = "=2.11.5" }

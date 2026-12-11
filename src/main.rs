@@ -7,7 +7,7 @@ use haris::{
     audit::AuditLog,
     mcp,
     policy::{self, Operation, Policy},
-    snapshots::{self, create as create_snapshot, rollback as rollback_snapshot},
+    snapshots::{create as create_snapshot, rollback as rollback_snapshot},
     workspace::Workspace,
 };
 use clap::{Parser, Subcommand};
