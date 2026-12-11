@@ -113,12 +113,15 @@ fn manifest_path(root: &Path, relative: &str) -> io::Result<PathBuf> {
 }
 
 fn ensure_store_outside_workspace(store: &Path, workspace: &Path) -> io::Result<PathBuf> {
-    fs::create_dir_all(store)?;
-    let store = fs::canonicalize(store)?;
-    if store.starts_with(workspace) || workspace.starts_with(&store) && store == *workspace {
+    let parent = store.parent().filter(|path| !path.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    let parent = fs::canonicalize(parent)?;
+    let name = store.file_name().ok_or_else(|| invalid("snapshot store must name a directory"))?;
+    let candidate = parent.join(name);
+    if candidate.starts_with(workspace) {
         return Err(invalid("snapshot store must be outside the workspace"));
     }
-    Ok(store)
+    fs::create_dir_all(&candidate)?;
+    fs::canonicalize(candidate)
 }
 
 fn collect_and_copy(
@@ -234,6 +237,23 @@ fn info(manifest: &Manifest) -> SnapshotInfo {
     }
 }
 
+fn checked_snapshot_path(data_root: &Path, relative: &str) -> io::Result<PathBuf> {
+    let target = manifest_path(data_root, relative)?;
+    let mut current = data_root.to_path_buf();
+    let root_metadata = fs::symlink_metadata(&current)?;
+    if root_metadata.file_type().is_symlink() || !root_metadata.is_dir() {
+        return Err(invalid("snapshot data root must be a real directory"));
+    }
+    for part in relative.split('/') {
+        current.push(part);
+        let metadata = fs::symlink_metadata(&current)?;
+        if metadata.file_type().is_symlink() {
+            return Err(invalid("snapshot data contains a symbolic link"));
+        }
+    }
+    Ok(target)
+}
+
 fn read_and_verify(store: &Path, session: &str) -> io::Result<(Manifest, PathBuf)> {
     validate_session(session)?;
     let snapshot = store.join(session);
@@ -241,7 +261,11 @@ fn read_and_verify(store: &Path, session: &str) -> io::Result<(Manifest, PathBuf
     if metadata.file_type().is_symlink() || !metadata.is_dir() {
         return Err(invalid("snapshot path must be a real directory"));
     }
-    let manifest_text = fs::read_to_string(snapshot.join("manifest.yml"))?;
+    let manifest_path = snapshot.join("manifest.yml");
+    if fs::symlink_metadata(&manifest_path)?.file_type().is_symlink() {
+        return Err(invalid("snapshot manifest must not be a symbolic link"));
+    }
+    let manifest_text = fs::read_to_string(manifest_path)?;
     let manifest: Manifest = serde_yaml_ng::from_str(&manifest_text)
         .map_err(|error| invalid(format!("invalid snapshot manifest: {error}")))?;
     if manifest.version != 1 || manifest.session != session {
@@ -254,7 +278,7 @@ fn read_and_verify(store: &Path, session: &str) -> io::Result<(Manifest, PathBuf
         if !seen.insert(entry.path.clone()) {
             return Err(invalid("duplicate path in snapshot manifest"));
         }
-        let path = manifest_path(&data_root, &entry.path)?;
+        let path = checked_snapshot_path(&data_root, &entry.path)?;
         let metadata = fs::symlink_metadata(&path)?;
         if metadata.file_type().is_symlink() {
             return Err(invalid("snapshot data contains a symbolic link"));
@@ -290,7 +314,7 @@ fn copy_verified_tree(manifest: &Manifest, data_root: &Path, destination: &Path)
         .iter()
         .filter(|entry| entry.kind == EntryKind::File)
     {
-        let source = manifest_path(data_root, &entry.path)?;
+        let source = checked_snapshot_path(data_root, &entry.path)?;
         let target = manifest_path(destination, &entry.path)?;
         if let Some(parent) = target.parent() {
             fs::create_dir_all(parent)?;
