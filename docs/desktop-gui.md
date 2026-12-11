@@ -19,7 +19,7 @@ Provide a desktop application for non-technical users while preserving CLI and M
 3. **13.3 — Policy and workspace setup:** validate selections through the shared core.
 4. **13.4 — Guarded file actions and approvals:** expose typed read/write operations, explicit GUI approvals, and fail-closed audit handling.
 5. **13.5 — Audit integrity view:** verify the hash-chained JSONL audit log in the desktop app.
-6. **13.6 — Snapshot lifecycle and packaging:** add policy-gated snapshot creation/restore, then build and verify Windows packages before release.
+6. **13.6 — Snapshot lifecycle:** add policy-gated snapshot creation and one-time human-confirmed restore.
 
 ## Implemented capabilities
 
@@ -30,6 +30,8 @@ Provide a desktop application for non-technical users while preserving CLI and M
 - Support allow-once, allow-and-remember for this process, and deny.
 - Persist a hash-chained JSONL audit log in the OS application-data directory. Audit persistence errors block operations.
 - Verify the complete audit chain from the desktop UI before displaying it. The viewer caps display at 2 MiB without truncating or modifying the underlying file.
+- Create workspace snapshots in the OS application-data directory, outside the workspace, through the shared snapshot engine. Creation requires an exact `snapshot_create` policy rule.
+- Restore a named snapshot only after a fresh one-time human confirmation. A policy `deny` blocks restore; even a policy `allow` cannot skip the confirmation. Restore approval cannot be remembered for the session.
 - Limit desktop writes to 1 MiB. No arbitrary shell command, raw filesystem API, or unrestricted network bridge is exposed.
 
 ## Security boundaries and limitations
@@ -39,7 +41,7 @@ Provide a desktop application for non-technical users while preserving CLI and M
 - The policy is evaluated again when a pending approval is resolved. A policy-level deny cannot be overridden.
 - Workspace path checks reject traversal and symbolic-link components, but are not a race-free OS sandbox.
 - An audit failure before an operation blocks it. A post-operation audit failure is reported but cannot undo an already completed operation.
-- Snapshot creation/rollback, command execution, and a persistent checkpoint UI are not yet exposed in the desktop app.
+- Snapshot IDs must be entered explicitly; snapshot listing and deletion are not exposed yet. A restore replaces the entire workspace with the verified snapshot.
 - The shared policy model now recognizes `snapshot_create` and `snapshot_rollback` as distinct exact-match operations. The desktop snapshot commands are not exposed until their approval and audit lifecycle is implemented.
 - The desktop package has not yet been built or tested on Windows, macOS, or Linux. Do not treat this branch as a release-ready binary.
 
