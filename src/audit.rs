@@ -92,7 +92,13 @@ impl AuditLog {
             .as_secs();
         let sequence = previous.records + 1;
         let previous_hash = previous.final_hash;
-        let hash = record_hash(sequence, timestamp, &safe_event, &safe_details, &previous_hash);
+        let hash = record_hash(
+            sequence,
+            timestamp,
+            &safe_event,
+            &safe_details,
+            &previous_hash,
+        );
         let line = format!(
             "{{\"sequence\":{},\"timestamp\":{},\"event\":{},\"details\":{},\"previous_hash\":{},\"hash\":{}}}\n",
             sequence,

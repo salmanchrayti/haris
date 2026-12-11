@@ -66,7 +66,8 @@ fn redact_assignment(line: &str) -> String {
                     output.push(quote as char);
                     let mut end = separator + 1;
                     while end < bytes.len() {
-                        if bytes[end] == quote && (end == separator + 1 || bytes[end - 1] != b'\\') {
+                        if bytes[end] == quote && (end == separator + 1 || bytes[end - 1] != b'\\')
+                        {
                             break;
                         }
                         end += 1;
@@ -126,8 +127,19 @@ fn redact_bearer(line: &str) -> String {
 fn looks_like_provider_token(token: &str) -> bool {
     let lower = token.to_ascii_lowercase();
     [
-        "ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_", "glpat-",
-        "xoxb-", "xoxp-", "xoxa-", "xoxr-", "xoxs-", "sk-",
+        "ghp_",
+        "gho_",
+        "ghu_",
+        "ghs_",
+        "ghr_",
+        "github_pat_",
+        "glpat-",
+        "xoxb-",
+        "xoxp-",
+        "xoxa-",
+        "xoxr-",
+        "xoxs-",
+        "sk-",
     ]
     .iter()
     .any(|prefix| lower.starts_with(prefix) && token.len() >= 20)
