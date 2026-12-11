@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Haris desktop application"
 authors = ["Salman Chrayti"]
 edition = "2021"
-rust-version = "1.78"
+rust-version = "1.90"
 publish = false
 
 [lib]
@@ -12,18 +12,9 @@ name = "haris_desktop_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
-tauri-build = { version = "=2.6.3" }
+tauri-build = { version = "=2.7.6" }
 
 [dependencies]
 haris = { path = "../.." }
 serde = { version = "1.0", features = ["derive"] }
-tauri = { version = "=2.11.5" }
-
-# Keep the Tauri 2.11 Windows webview dependency family aligned.
-tauri-runtime = { version = "=2.11.3" }
-tauri-runtime-wry = { version = "=2.11.4" }
-wry = { version = "=0.55.0" }
-
-[target.'cfg(windows)'.dependencies]
-webview2-com = { version = "=0.38.2" }
-windows = { version = "=0.61.3" }
+tauri = { version = "=2.12.7" }
