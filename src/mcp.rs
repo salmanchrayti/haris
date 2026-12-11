@@ -466,10 +466,17 @@ mod tests {
         assert!(response.contains("\"isError\":true"));
         assert!(response.contains("Unknown Haris tool"));
     }
+
     #[test]
     fn records_mcp_policy_denials_and_tool_failures() {
-        use std::{fs, time::{SystemTime, UNIX_EPOCH}};
-        let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        use std::{
+            fs,
+            time::{SystemTime, UNIX_EPOCH},
+        };
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
         let log = std::env::temp_dir().join(format!("haris-mcp-audit-{nonce}.jsonl"));
         let policy = Policy::parse("version: 1\nrules: []").unwrap();
         let workspace = Workspace::open(std::env::current_dir().unwrap().as_path()).unwrap();
@@ -481,13 +488,14 @@ mod tests {
             &mut approvals,
             false,
             Some(&log),
-        ).unwrap();
+        )
+        .unwrap();
         assert!(response.contains("\"isError\":true"));
         let verified = AuditLog::verify(&log).unwrap();
         assert_eq!(verified.records, 4);
         let stored = fs::read_to_string(&log).unwrap();
         assert!(stored.contains("policy.decision"));
-        assert!(stored.contains("approval.denied"));
+        assert!(stored.contains("authorization.denied"));
         assert!(stored.contains("mcp.tool_call.failed"));
         fs::remove_file(log).unwrap();
     }

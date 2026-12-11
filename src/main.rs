@@ -299,9 +299,21 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
             let mut approvals = ApprovalSession::default();
             let status = if let Some(log) = audit_log.as_deref() {
                 if sandbox {
-                    workspace.run_command_sandboxed_audited(&policy, program, args, &mut approvals, log)?
+                    workspace.run_command_sandboxed_audited(
+                        &policy,
+                        program,
+                        args,
+                        &mut approvals,
+                        log,
+                    )?
                 } else {
-                    workspace.run_command_audited(&policy, program, args, &mut approvals, log)?
+                    workspace.run_command_audited(
+                        &policy,
+                        program,
+                        args,
+                        &mut approvals,
+                        log,
+                    )?
                 }
             } else if sandbox {
                 workspace.run_command_sandboxed(&policy, program, args, &mut approvals)?

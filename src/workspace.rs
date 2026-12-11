@@ -238,9 +238,14 @@ impl Workspace {
             GuardError::Approval(format!("audit log unavailable; command denied: {error}"))
         })?;
         if let Err(error) = authorize(policy, Operation::Command, program, approvals) {
+            let event = if decision == Decision::Ask {
+                "approval.denied"
+            } else {
+                "authorization.denied"
+            };
             AuditLog::record(
                 audit_log,
-                "approval.denied",
+                event,
                 &format!("operation=Command resource={program:?}"),
             )
             .map_err(|audit_error| {
@@ -262,7 +267,22 @@ impl Workspace {
             GuardError::Approval(format!("audit log unavailable after authorization: {error}"))
         })?;
 
-        let mut command = self.command(program, args, sandboxed)?;
+        let mut command = match self.command(program, args, sandboxed) {
+            Ok(command) => command,
+            Err(error) => {
+                AuditLog::record(
+                    audit_log,
+                    "command.failed",
+                    &format!("program={program:?} error={error}"),
+                )
+                .map_err(|audit_error| {
+                    GuardError::Approval(format!(
+                        "command setup failed and audit logging failed: {audit_error}"
+                    ))
+                })?;
+                return Err(error);
+            }
+        };
         AuditLog::record(
             audit_log,
             "command.started",

@@ -19,7 +19,7 @@ The option is optional for backward compatibility. If it is omitted, automatic o
 
 When automatic auditing is enabled, Haris records:
 
-- Policy decisions and human approval outcomes for guarded file operations and commands.
+- Policy decisions and authorization outcomes, including human approval results when a rule is marked `ask`, for guarded file operations and commands.
 - File read/write start, success, and failure outcomes in the CLI.
 - Command start, launch failure, and exit status, including whether the process exited successfully.
 - MCP tool-call start and success/failure, plus the policy decision and approval outcome for each guarded tool.
