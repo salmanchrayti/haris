@@ -35,12 +35,18 @@ jobs:
         working-directory: desktop/src-tauri
         run: cargo generate-lockfile
 
+      - name: Align Tauri runtime crate versions
+        working-directory: desktop/src-tauri
+        run: |
+          cargo update -p tauri-runtime --precise 2.11.5
+          cargo update -p tauri-runtime-wry --precise 2.11.5
+
       - name: Install Tauri CLI
         run: cargo install tauri-cli --locked
 
       - name: Build NSIS installer
         working-directory: desktop/src-tauri
-        run: cargo tauri build --bundles nsis
+        run: cargo tauri build --locked --bundles nsis
 
       - name: Upload Windows installer
         uses: actions/upload-artifact@v6
