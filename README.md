@@ -4,7 +4,7 @@
 
 Haris is an open-source Rust tool designed to put an explicit, inspectable security boundary around AI coding agents. It aims to enforce configurable policies for file access, command execution, and network destinations; request human approval for sensitive actions; and maintain tamper-evident audit records.
 
-> **Development status:** Early development. Phase 2 adds policy-gated file operations and a policy-gated command launcher. These are not a complete sandbox: child processes inherit the user's operating-system privileges and may access resources outside the workspace. Path checks also cannot eliminate races with another process concurrently modifying the workspace. Do not rely on Haris alone to protect sensitive systems.
+> **Development status:** Early development. Phase 1 validates policies; Phase 2 adds policy-gated file operations and command launching; Phase 3 adds an append-only JSONL audit log with a SHA-256 hash chain. These are not a complete sandbox: child processes inherit the user's operating-system privileges and may access resources outside the workspace. Path checks can race with concurrent workspace changes. Do not rely on Haris alone to protect sensitive systems.
 
 ## Goals
 
@@ -24,7 +24,7 @@ Haris is an open-source Rust tool designed to put an explicit, inspectable secur
 | 0 | Repository scaffold, governance, and CI | Complete |
 | 1 | YAML policy parser, validator, and `policy check` | In review |
 | 2 | Guarded command runner and safe file access | In review |
-| 3 | Hash-chained audit log and verification | Planned |
+| 3 | SHA-256 hash-chained JSONL audit log and verification | In review |
 | 4 | Session snapshots and rollback | Planned |
 | 5 | Secret detection and redaction | Planned |
 | 6 | Human approval TUI | Planned |
@@ -72,7 +72,7 @@ haris file read --policy ./haris.yml --workspace ./project src/main.rs
 haris file write --policy ./haris.yml --workspace ./project notes.txt "hello"
 ```
 
-The policy resource must exactly match the path argument (for example, `src/main.rs`). The workspace checks are defense in depth, not race-free capability-based filesystem isolation.
+The policy resource must exactly match the path argument (for example, `src/main.rs`). Workspace checks are defense in depth, not race-free capability-based filesystem isolation.
 
 ## Policy-gated command execution
 
@@ -83,6 +83,24 @@ haris run --policy ./haris.yml --workspace ./project -- git status
 The policy resource is the executable name (here, `git`). Haris does not invoke a shell or interpret shell syntax. Arguments are passed directly to the executable. A policy decision of `allow` is required; `ask` and `deny` stop execution.
 
 **Important limitation:** setting the child's working directory does not confine the child process to that directory. The child inherits the caller's operating-system privileges, environment, and ordinary access to host resources. Do not allow untrusted or arbitrary executables and do not treat this feature as OS sandboxing. Network rules are not enforced in this phase.
+
+## Audit log
+
+Phase 3 provides a JSON Lines audit log. Each record includes a sequence number, Unix timestamp, event name, details, previous-record hash, and SHA-256 digest.
+
+Append a record:
+
+```sh
+haris log append --log ./haris-audit.jsonl --event file_read --details "src/main.rs"
+```
+
+Verify the complete chain:
+
+```sh
+haris log verify ./haris-audit.jsonl
+```
+
+Verification detects modified records, reordered records, broken links, and removed records from the middle of a chain. A missing final newline is treated as an incomplete record. **A valid suffix truncation cannot be detected without an independently retained checkpoint** (for example, periodically publishing the chain head to a trusted external system). The current implementation assumes a single writer; concurrent appends must be serialized. The log is not protected against a privileged attacker who can rewrite the file and recompute the entire chain. Do not put secrets in event details; automatic secret redaction is planned for a later phase.
 
 ## Development
 
