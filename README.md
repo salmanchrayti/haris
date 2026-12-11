@@ -2,7 +2,9 @@
 
 **A security guard for AI coding agents.**
 
-Haris is an open-source Rust tool designed to put an explicit, inspectable security boundary around AI coding agents. It aims to enforce configurable policies for file access, command execution, and network destinations; request human approval for sensitive actions; and maintain tamper-evident audit records.
+**Project author and creator:** Salman Chrayti (`@salmanchrayti`).
+
+Haris is an open-source Rust project created and developed by Salman Chrayti. It is designed to put an explicit, inspectable security boundary around AI coding agents. It aims to enforce configurable policies for file access, command execution, and network destinations; request human approval for sensitive actions; and maintain tamper-evident audit records.
 
 > **Development status:** Early development. Phases 1–9 provide policy validation, guarded file/command operations, hash-chained audit logs, snapshots and rollback, best-effort secret redaction, human approval, an MCP proxy, optional Linux Bubblewrap sandboxing, and tagged release automation. Phase 10 adds independently retained audit checkpoints. Without `--sandbox`, child processes still inherit the user's operating-system privileges and may access resources outside the workspace. Path checks can race with concurrent workspace changes. Do not rely on Haris alone to protect sensitive systems.
 
@@ -22,18 +24,18 @@ Haris is an open-source Rust tool designed to put an explicit, inspectable secur
 | Phase | Scope | Status |
 | --- | --- | --- |
 | 0 | Repository scaffold, governance, and CI | Complete |
-| 1 | YAML policy parser, validator, and `policy check` | Implemented on development branch |
-| 2 | Guarded command runner and safe file access | Implemented on development branch |
-| 3 | SHA-256 hash-chained JSONL audit log and verification | Implemented |
-| 4 | Session snapshots and rollback | Complete |
-| 5 | Secret detection and redaction | Complete |
-| 6 | Human approval terminal UI | Implemented on development branch |
-| 7 | MCP proxy mode with guarded read, write, and command tools | Implemented |
-| 8 | Optional OS-level sandboxing | Implemented (Linux/Bubblewrap adapter) |
-| 9 | Release engineering | Implemented |
-| 10 | Independently retained audit checkpoints | Implemented on development branch |
+| 1 | YAML policy parser, validator, and `policy check` | Implemented on `main` |
+| 2 | Guarded command runner and safe file access | Implemented on `main` |
+| 3 | SHA-256 hash-chained JSONL audit log and verification | Implemented on `main` |
+| 4 | Session snapshots and rollback | Complete on `main` |
+| 5 | Secret detection and redaction | Complete on `main` |
+| 6 | Human approval terminal UI | Implemented on `main` |
+| 7 | MCP proxy mode with guarded read, write, and command tools | Implemented on `main` |
+| 8 | Optional OS-level sandboxing | Implemented on `main` (Linux/Bubblewrap adapter) |
+| 9 | Release engineering | Implemented on `main` |
+| 10 | Independently retained audit checkpoints | Implemented on `main` |
 
-Phase 0 is on `main`. Phases 1–10 are implemented on the `phase-6/approval-tui` development branch and have not been merged into `main`. Do not assume a feature provides protection beyond its documented and tested scope.
+Phases 0–10 are present on `main`. The development work was merged from `phase-6/approval-tui` into `main` in December 2026. Do not assume a feature provides protection beyond its documented and tested scope.
 
 ## Policy format
 
