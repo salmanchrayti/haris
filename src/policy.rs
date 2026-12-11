@@ -9,6 +9,8 @@ use serde::Deserialize;
 pub enum Operation {
     FileRead,
     FileWrite,
+    SnapshotCreate,
+    SnapshotRollback,
     Command,
     Network,
 }
@@ -255,6 +257,31 @@ rules:
             Policy::parse(duplicate),
             Err(PolicyError::DuplicateTarget { .. })
         ));
+    }
+
+    #[test]
+    fn snapshot_operations_are_explicit_exact_match_policy_targets() {
+        let policy = Policy::parse(
+            "version: 1\nrules:\n  - name: create-checkpoint\n    operation: snapshot_create\n    resource: workspace\n    decision: ask\n  - name: restore-checkpoint\n    operation: snapshot_rollback\n    resource: session-42\n    decision: deny\n",
+        )
+        .unwrap();
+
+        assert_eq!(
+            policy.decide(Operation::SnapshotCreate, "workspace"),
+            Decision::Ask
+        );
+        assert_eq!(
+            policy.decide(Operation::SnapshotRollback, "session-42"),
+            Decision::Deny
+        );
+        assert_eq!(
+            policy.decide(Operation::SnapshotRollback, "session-43"),
+            Decision::Deny
+        );
+        assert_eq!(
+            policy.decide(Operation::SnapshotCreate, "another-workspace"),
+            Decision::Deny
+        );
     }
 
     #[test]
