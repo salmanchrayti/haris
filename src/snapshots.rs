@@ -6,8 +6,7 @@
 
 use std::{
     collections::HashSet,
-    fs,
-    io,
+    fs, io,
     path::{Component, Path, PathBuf},
     sync::atomic::{AtomicU64, Ordering},
     time::{SystemTime, UNIX_EPOCH},
@@ -120,7 +119,9 @@ fn ensure_store_outside_workspace(store: &Path, workspace: &Path) -> io::Result<
         .filter(|path| !path.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
     let parent = fs::canonicalize(parent)?;
-    let name = store.file_name().ok_or_else(|| invalid("snapshot store must name a directory"))?;
+    let name = store
+        .file_name()
+        .ok_or_else(|| invalid("snapshot store must name a directory"))?;
     let candidate = parent.join(name);
     if candidate.starts_with(workspace) {
         return Err(invalid("snapshot store must be outside the workspace"));
@@ -271,14 +272,19 @@ fn read_and_verify(store: &Path, session: &str) -> io::Result<(Manifest, PathBuf
         return Err(invalid("snapshot path must be a real directory"));
     }
     let manifest_path = snapshot.join("manifest.yml");
-    if fs::symlink_metadata(&manifest_path)?.file_type().is_symlink() {
+    if fs::symlink_metadata(&manifest_path)?
+        .file_type()
+        .is_symlink()
+    {
         return Err(invalid("snapshot manifest must not be a symbolic link"));
     }
     let manifest_text = fs::read_to_string(manifest_path)?;
     let manifest: Manifest = serde_yaml_ng::from_str(&manifest_text)
         .map_err(|error| invalid(format!("invalid snapshot manifest: {error}")))?;
     if manifest.version != 1 || manifest.session != session {
-        return Err(invalid("snapshot manifest version or session does not match"));
+        return Err(invalid(
+            "snapshot manifest version or session does not match",
+        ));
     }
 
     let data_root = snapshot.join("data");
