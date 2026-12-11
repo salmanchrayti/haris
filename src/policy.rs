@@ -44,7 +44,7 @@ impl Policy {
     }
 
     pub fn parse(source: &str) -> Result<Self, PolicyError> {
-        let policy: Self = serde_yaml::from_str(source)
+        let policy: Self = serde_yaml_ng::from_str(source)
             .map_err(|error| PolicyError::InvalidYaml(error.to_string()))?;
         policy.validate()?;
         Ok(policy)
