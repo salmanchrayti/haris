@@ -174,13 +174,15 @@ fn authorize_tool(
         authorize_with_io(policy, operation, resource, approvals, &mut input, &mut output)
             .map_err(|error| error.to_string())
     } else {
+        let mut no_input = io::Cursor::new(&b""[..]);
+        let mut no_output = io::sink();
         authorize_with_io(
             policy,
             operation,
             resource,
             approvals,
-            &mut io::empty(),
-            &mut io::sink(),
+            &mut no_input,
+            &mut no_output,
         )
         .map_err(|error| error.to_string())
     }
@@ -218,7 +220,7 @@ fn required_string(arguments: &Value, key: &str) -> Result<String, String> {
 fn mapping_get<'a>(value: &'a Value, key: &str) -> Option<&'a Value> {
     value
         .as_mapping()
-        .and_then(|mapping| mapping.get(Value::String(key.to_owned())))
+        .and_then(|mapping| mapping.get(&Value::String(key.to_owned())))
 }
 
 fn tool_response(id: &str, result: Result<String, String>) -> String {
