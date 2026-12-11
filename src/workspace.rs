@@ -67,6 +67,13 @@ impl From<std::io::Error> for GuardError {
     }
 }
 
+#[derive(Debug)]
+pub struct CommandOutput {
+    pub status: std::process::ExitStatus,
+    pub stdout: String,
+    pub stderr: String,
+}
+
 #[derive(Debug, Clone)]
 pub struct Workspace {
     root: PathBuf,
@@ -163,7 +170,7 @@ impl Workspace {
         Ok(())
     }
 
-    /// Run a command with inherited stdin and captured, redacted text output.
+    /// Run a command after a policy check, emitting captured redacted output.
     /// Output is emitted after process exit so credentials split across writes
     /// cannot bypass the text filter. This is not suitable for interactive
     /// full-screen programs that require a live stdout/stderr terminal.
@@ -176,20 +183,36 @@ impl Workspace {
     ) -> Result<std::process::ExitStatus, GuardError> {
         authorize(policy, Operation::Command, program, approvals)
             .map_err(|error| GuardError::Approval(error.to_string()))?;
+        let output = self.run_command_captured(program, args)?;
+        io::stdout().write_all(output.stdout.as_bytes())?;
+        io::stderr().write_all(output.stderr.as_bytes())?;
+        io::stdout().flush()?;
+        io::stderr().flush()?;
+        Ok(output.status)
+    }
+
+    /// Execute a command and return redacted output without writing to the
+    /// process stdout/stderr. The caller MUST authorize the command first.
+    /// This is intended for protocol servers whose stdout is a transport.
+    pub fn run_command_captured(
+        &self,
+        program: &str,
+        args: &[String],
+    ) -> Result<CommandOutput, GuardError> {
         let output = Command::new(program)
             .args(args)
             .current_dir(&self.root)
-            .stdin(Stdio::inherit())
+            .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .output()?;
         let stdout = String::from_utf8_lossy(&output.stdout);
         let stderr = String::from_utf8_lossy(&output.stderr);
-        io::stdout().write_all(redaction::redact(&stdout).as_bytes())?;
-        io::stderr().write_all(redaction::redact(&stderr).as_bytes())?;
-        io::stdout().flush()?;
-        io::stderr().flush()?;
-        Ok(output.status)
+        Ok(CommandOutput {
+            status: output.status,
+            stdout: redaction::redact(&stdout),
+            stderr: redaction::redact(&stderr),
+        })
     }
 }
 
