@@ -1,0 +1,11 @@
+[package]
+name = "haris"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.78"
+description = "A security guard for AI coding agents"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/salmanchrayti/haris"
+readme = "README.md"
+
+[dependencies]
