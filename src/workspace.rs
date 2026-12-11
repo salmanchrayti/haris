@@ -14,6 +14,7 @@ use std::{
 
 use crate::{
     approval::{authorize, ApprovalSession},
+    audit::AuditLog,
     policy::{Decision, Operation, Policy},
     redaction,
 };
@@ -178,7 +179,7 @@ impl Workspace {
         args: &[String],
         approvals: &mut ApprovalSession,
     ) -> Result<std::process::ExitStatus, GuardError> {
-        self.run_command_inner(policy, program, args, approvals, false)
+        self.run_command_inner(policy, program, args, approvals, false, None)
     }
 
     /// Run a command inside the optional OS sandbox after policy authorization.
@@ -189,7 +190,33 @@ impl Workspace {
         args: &[String],
         approvals: &mut ApprovalSession,
     ) -> Result<std::process::ExitStatus, GuardError> {
-        self.run_command_inner(policy, program, args, approvals, true)
+        self.run_command_inner(policy, program, args, approvals, true, None)
+    }
+
+    /// Run a command and record its policy decision, approval, and outcome.
+    /// Audit persistence errors prevent launch; a post-execution audit error is
+    /// reported explicitly because the child may already have completed.
+    pub fn run_command_audited(
+        &self,
+        policy: &Policy,
+        program: &str,
+        args: &[String],
+        approvals: &mut ApprovalSession,
+        audit_log: &Path,
+    ) -> Result<std::process::ExitStatus, GuardError> {
+        self.run_command_inner(policy, program, args, approvals, false, Some(audit_log))
+    }
+
+    /// Sandboxed counterpart of run_command_audited.
+    pub fn run_command_sandboxed_audited(
+        &self,
+        policy: &Policy,
+        program: &str,
+        args: &[String],
+        approvals: &mut ApprovalSession,
+        audit_log: &Path,
+    ) -> Result<std::process::ExitStatus, GuardError> {
+        self.run_command_inner(policy, program, args, approvals, true, Some(audit_log))
     }
 
     fn run_command_inner(
@@ -199,23 +226,93 @@ impl Workspace {
         args: &[String],
         approvals: &mut ApprovalSession,
         sandboxed: bool,
+        audit_log: Option<&Path>,
     ) -> Result<std::process::ExitStatus, GuardError> {
-        authorize(policy, Operation::Command, program, approvals)
-            .map_err(|error| GuardError::Approval(error.to_string()))?;
+        let decision = policy.decide(Operation::Command, program);
+        AuditLog::record(
+            audit_log,
+            "policy.decision",
+            &format!("operation=Command resource={program:?} decision={decision:?}"),
+        )
+        .map_err(|error| {
+            GuardError::Approval(format!("audit log unavailable; command denied: {error}"))
+        })?;
+        if let Err(error) = authorize(policy, Operation::Command, program, approvals) {
+            AuditLog::record(
+                audit_log,
+                "approval.denied",
+                &format!("operation=Command resource={program:?}"),
+            )
+            .map_err(|audit_error| {
+                GuardError::Approval(format!("audit log unavailable: {audit_error}"))
+            })?;
+            return Err(GuardError::Approval(error.to_string()));
+        }
+        let event = if decision == Decision::Ask {
+            "approval.granted"
+        } else {
+            "authorization.granted"
+        };
+        AuditLog::record(
+            audit_log,
+            event,
+            &format!("operation=Command resource={program:?}"),
+        )
+        .map_err(|error| {
+            GuardError::Approval(format!("audit log unavailable after authorization: {error}"))
+        })?;
+
         let mut command = self.command(program, args, sandboxed)?;
+        AuditLog::record(
+            audit_log,
+            "command.started",
+            &format!("program={program:?} sandboxed={sandboxed}"),
+        )
+        .map_err(|error| {
+            GuardError::Approval(format!("audit log unavailable; command not launched: {error}"))
+        })?;
         let output = command
             .current_dir(&self.root)
             .stdin(Stdio::inherit())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
-            .output()?;
+            .output();
+        let output = match output {
+            Ok(output) => output,
+            Err(error) => {
+                AuditLog::record(
+                    audit_log,
+                    "command.failed",
+                    &format!("program={program:?} error={error}"),
+                )
+                .map_err(|audit_error| {
+                    GuardError::Approval(format!(
+                        "command launch failed and audit logging failed: {audit_error}"
+                    ))
+                })?;
+                return Err(GuardError::Io(error));
+            }
+        };
+        let status = output.status;
+        AuditLog::record(
+            audit_log,
+            "command.exited",
+            &format!(
+                "program={program:?} exit_code={:?} success={}",
+                status.code(),
+                status.success()
+            ),
+        )
+        .map_err(|error| {
+            GuardError::Approval(format!("command completed but audit logging failed: {error}"))
+        })?;
         let stdout = String::from_utf8_lossy(&output.stdout);
         let stderr = String::from_utf8_lossy(&output.stderr);
         io::stdout().write_all(redaction::redact(&stdout).as_bytes())?;
         io::stderr().write_all(redaction::redact(&stderr).as_bytes())?;
         io::stdout().flush()?;
         io::stderr().flush()?;
-        Ok(output.status)
+        Ok(status)
     }
 
     /// Execute a command and return redacted output without writing to stdout.

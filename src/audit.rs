@@ -72,6 +72,15 @@ impl From<std::io::Error> for AuditError {
 pub struct AuditLog;
 
 impl AuditLog {
+    /// Record an event when auditing is configured. A configured log is fail-closed:
+    /// any append or verification error is returned to the caller.
+    pub fn record(path: Option<&Path>, event: &str, details: &str) -> Result<(), AuditError> {
+        if let Some(path) = path {
+            Self::append(path, event, details)?;
+        }
+        Ok(())
+    }
+
     /// Append one record after verifying the existing chain.
     /// The caller is responsible for ensuring only one writer appends at a time.
     pub fn append(path: &Path, event: &str, details: &str) -> Result<Verification, AuditError> {
@@ -458,4 +467,11 @@ mod tests {
         assert!(AuditLog::append(&path, "  ", "details").is_err());
         assert!(!path.exists());
     }
+    #[test]
+    fn configured_recording_fails_closed_when_log_cannot_be_written() {
+        let missing_parent = temp_file().with_extension("missing").join("audit.jsonl");
+        assert!(AuditLog::record(Some(&missing_parent), "operation.started", "safe").is_err());
+        assert!(AuditLog::record(None, "operation.started", "safe").is_ok());
+    }
+
 }

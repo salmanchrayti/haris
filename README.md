@@ -43,6 +43,7 @@ Haris is an open-source Rust project created and developed by Salman Chrayti. It
 | 8 | Optional OS-level sandboxing | Implemented on `main` (Linux/Bubblewrap adapter) |
 | 9 | Release engineering | Implemented on `main` |
 | 10 | Independently retained audit checkpoints | Implemented on `main` |
+| 11 | Automatic audit integration | In development |
 
 Phases 0–10 are present on `main`. The development work was merged from `phase-6/approval-tui` into `main` in December 2026. Do not assume a feature provides protection beyond its documented and tested scope.
 
@@ -176,6 +177,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for build, test, and contribution instruc
 ## 📚 Documentation
 
 - [Architecture overview](docs/architecture.md)
+- [Automatic audit integration (Phase 11)](docs/automatic-audit.md)
 - [MCP proxy setup and security boundaries](docs/mcp.md)
 - [OS-level sandboxing and platform support](docs/sandboxing.md)
 - [Release procedure and published artifacts](docs/releasing.md)

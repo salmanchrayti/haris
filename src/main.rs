@@ -26,6 +26,9 @@ use workspace::Workspace;
     about = "A security guard for AI coding agents"
 )]
 struct Cli {
+    /// Append guarded-operation events to this JSONL audit log. When configured, audit failures deny the operation.
+    #[arg(long, global = true)]
+    audit_log: Option<PathBuf>,
     #[command(subcommand)]
     command: Commands,
 }
@@ -168,6 +171,7 @@ fn main() {
 }
 
 fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
+    let audit_log = cli.audit_log;
     match cli.command {
         Commands::Policy {
             command: PolicyCommands::Check { policy_file },
@@ -242,14 +246,21 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
             } => {
                 let policy = Policy::from_path(&policy)?;
                 let mut approvals = ApprovalSession::default();
-                authorize(
+                audited_authorize(
                     &policy,
                     Operation::FileRead,
                     &path.to_string_lossy(),
                     &mut approvals,
+                    audit_log.as_deref(),
                 )?;
                 let workspace = Workspace::open(&workspace)?;
-                print!("{}", workspace.read_file(&path)?);
+                let contents = audited_operation(
+                    audit_log.as_deref(),
+                    "file.read",
+                    &path.to_string_lossy(),
+                    || workspace.read_file(&path),
+                )?;
+                print!("{contents}");
             }
             FileCommands::Write {
                 policy,
@@ -259,14 +270,20 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
             } => {
                 let policy = Policy::from_path(&policy)?;
                 let mut approvals = ApprovalSession::default();
-                authorize(
+                audited_authorize(
                     &policy,
                     Operation::FileWrite,
                     &path.to_string_lossy(),
                     &mut approvals,
+                    audit_log.as_deref(),
                 )?;
                 let workspace = Workspace::open(&workspace)?;
-                workspace.write_file(&path, &contents)?;
+                audited_operation(
+                    audit_log.as_deref(),
+                    "file.write",
+                    &path.to_string_lossy(),
+                    || workspace.write_file(&path, &contents),
+                )?;
                 println!("Wrote {}", path.display());
             }
         },
@@ -280,7 +297,13 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
             let policy = Policy::from_path(&policy)?;
             let workspace = Workspace::open(&workspace)?;
             let mut approvals = ApprovalSession::default();
-            let status = if sandbox {
+            let status = if let Some(log) = audit_log.as_deref() {
+                if sandbox {
+                    workspace.run_command_sandboxed_audited(&policy, program, args, &mut approvals, log)?
+                } else {
+                    workspace.run_command_audited(&policy, program, args, &mut approvals, log)?
+                }
+            } else if sandbox {
                 workspace.run_command_sandboxed(&policy, program, args, &mut approvals)?
             } else {
                 workspace.run_command(&policy, program, args, &mut approvals)?
@@ -295,8 +318,85 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
             workspace,
             sandbox,
         } => {
-            mcp::run_server(&policy, &workspace, sandbox)?;
+            mcp::run_server(&policy, &workspace, sandbox, audit_log.as_deref())?;
         }
     }
     Ok(())
+}
+
+fn audited_authorize(
+    policy: &Policy,
+    operation: Operation,
+    resource: &str,
+    approvals: &mut ApprovalSession,
+    audit_log: Option<&std::path::Path>,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let decision = policy.decide(operation, resource);
+    AuditLog::record(
+        audit_log,
+        "policy.decision",
+        &format!("operation={operation:?} resource={resource:?} decision={decision:?}"),
+    )?;
+    match authorize(policy, operation, resource, approvals) {
+        Ok(()) => {
+            let event = if decision == policy::Decision::Ask {
+                "approval.granted"
+            } else {
+                "authorization.granted"
+            };
+            AuditLog::record(
+                audit_log,
+                event,
+                &format!("operation={operation:?} resource={resource:?}"),
+            )?;
+            Ok(())
+        }
+        Err(error) => {
+            let event = if decision == policy::Decision::Ask {
+                "approval.denied"
+            } else {
+                "authorization.denied"
+            };
+            AuditLog::record(
+                audit_log,
+                event,
+                &format!("operation={operation:?} resource={resource:?}"),
+            )?;
+            Err(Box::new(error))
+        }
+    }
+}
+
+fn audited_operation<T, E>(
+    audit_log: Option<&std::path::Path>,
+    event: &str,
+    resource: &str,
+    operation: impl FnOnce() -> Result<T, E>,
+) -> Result<T, Box<dyn std::error::Error>>
+where
+    E: std::error::Error + 'static,
+{
+    AuditLog::record(
+        audit_log,
+        &format!("{event}.started"),
+        &format!("resource={resource:?}"),
+    )?;
+    match operation() {
+        Ok(value) => {
+            AuditLog::record(
+                audit_log,
+                &format!("{event}.succeeded"),
+                &format!("resource={resource:?}"),
+            )?;
+            Ok(value)
+        }
+        Err(error) => {
+            AuditLog::record(
+                audit_log,
+                &format!("{event}.failed"),
+                &format!("resource={resource:?} error={error}"),
+            )?;
+            Err(Box::new(error))
+        }
+    }
 }
