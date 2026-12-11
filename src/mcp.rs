@@ -20,7 +20,11 @@ use crate::{
 
 const PROTOCOL_VERSION: &str = "2024-11-05";
 
-pub fn run_server(policy_path: &Path, workspace_path: &Path) -> Result<(), Box<dyn Error>> {
+pub fn run_server(
+    policy_path: &Path,
+    workspace_path: &Path,
+    sandboxed: bool,
+) -> Result<(), Box<dyn Error>> {
     let policy = Policy::from_path(policy_path)?;
     let workspace = Workspace::open(workspace_path)?;
     let stdin = io::stdin();
@@ -34,7 +38,9 @@ pub fn run_server(policy_path: &Path, workspace_path: &Path) -> Result<(), Box<d
         if line.trim().is_empty() {
             continue;
         }
-        if let Some(response) = handle_message(&line, &policy, &workspace, &mut approvals) {
+        if let Some(response) =
+            handle_message(&line, &policy, &workspace, &mut approvals, sandboxed)
+        {
             writeln!(output, "{response}")?;
             output.flush()?;
         }
@@ -47,6 +53,7 @@ fn handle_message(
     policy: &Policy,
     workspace: &Workspace,
     approvals: &mut ApprovalSession,
+    sandboxed: bool,
 ) -> Option<String> {
     let message: Value = match serde_yaml_ng::from_str(source) {
         Ok(value) => value,
@@ -90,7 +97,9 @@ fn handle_message(
             let result = match name {
                 Some("read_file") => call_read(arguments, policy, workspace, approvals),
                 Some("write_file") => call_write(arguments, policy, workspace, approvals),
-                Some("run_command") => call_command(arguments, policy, workspace, approvals),
+                Some("run_command") => {
+                    call_command(arguments, policy, workspace, approvals, sandboxed)
+                }
                 Some(other) => Err(format!("Unknown Haris tool: {other}")),
                 None => Err("tools/call requires params.name".to_owned()),
             };
@@ -133,6 +142,7 @@ fn call_command(
     policy: &Policy,
     workspace: &Workspace,
     approvals: &mut ApprovalSession,
+    sandboxed: bool,
 ) -> Result<String, String> {
     let program = required_string(arguments, "program")?;
     let args_value = mapping_get(arguments, "args")
@@ -149,9 +159,12 @@ fn call_command(
         .collect::<Result<Vec<_>, _>>()?;
 
     authorize_tool(policy, Operation::Command, &program, approvals)?;
-    let output = workspace
-        .run_command_captured(&program, &args)
-        .map_err(|error| error.to_string())?;
+    let output = if sandboxed {
+        workspace.run_command_captured_sandboxed(&program, &args)
+    } else {
+        workspace.run_command_captured(&program, &args)
+    }
+    .map_err(|error| error.to_string())?;
     let code = output.status.code().unwrap_or(-1);
     Ok(format!(
         "exit_code: {code}\nstdout:\n{}\nstderr:\n{}",
@@ -316,6 +329,7 @@ mod tests {
             &policy,
             &workspace,
             &mut approvals,
+            false,
         )
         .unwrap();
         assert!(response.contains("\"read_file\""));
@@ -334,6 +348,7 @@ mod tests {
             &policy,
             &workspace,
             &mut approvals,
+            false,
         )
         .is_none());
     }
@@ -348,6 +363,7 @@ mod tests {
             &policy,
             &workspace,
             &mut approvals,
+            false,
         )
         .unwrap();
         assert!(response.contains("\"isError\":true"));

@@ -4,7 +4,7 @@
 
 Haris is an open-source Rust tool designed to put an explicit, inspectable security boundary around AI coding agents. It aims to enforce configurable policies for file access, command execution, and network destinations; request human approval for sensitive actions; and maintain tamper-evident audit records.
 
-> **Development status:** Early development. Phase 1 validates policies; Phase 2 adds policy-gated file operations and command launching; Phase 3 adds an append-only JSONL audit log with a SHA-256 hash chain; Phase 4 adds verified workspace snapshots and rollback; Phase 5 adds best-effort secret redaction for text returned by file reads, command output, and audit-log details; Phase 6 adds an interactive approval prompt for policy rules marked `ask`. These are not a complete sandbox: child processes inherit the user's operating-system privileges and may access resources outside the workspace. Path checks can race with concurrent workspace changes. Do not rely on Haris alone to protect sensitive systems.
+> **Development status:** Early development. Phase 1 validates policies; Phase 2 adds policy-gated file operations and command launching; Phase 3 adds an append-only JSONL audit log with a SHA-256 hash chain; Phase 4 adds verified workspace snapshots and rollback; Phase 5 adds best-effort secret redaction for text returned by file reads, command output, and audit-log details; Phase 6 adds an interactive approval prompt for policy rules marked `ask`; Phase 7 adds an MCP proxy; Phase 8 adds opt-in Linux command sandboxing through Bubblewrap. Without `--sandbox`, child processes still inherit the user's operating-system privileges and may access resources outside the workspace. Path checks can race with concurrent workspace changes. Do not rely on Haris alone to protect sensitive systems.
 
 ## Goals
 
@@ -28,8 +28,8 @@ Haris is an open-source Rust tool designed to put an explicit, inspectable secur
 | 4 | Session snapshots and rollback | Complete |
 | 5 | Secret detection and redaction | Complete |
 | 6 | Human approval terminal UI | Implemented; CI validation pending |
-| 7 | MCP proxy mode with guarded read, write, and command tools | In review |
-| 8 | Optional OS-level sandboxing | Planned |
+| 7 | MCP proxy mode with guarded read, write, and command tools | Implemented |
+| 8 | Optional OS-level sandboxing | In review (Linux/Bubblewrap adapter) |
 | 9 | Release engineering | Planned |
 
 Until a feature is implemented and covered by tests, do not assume it exists or provides protection.
@@ -83,6 +83,19 @@ haris run --policy ./haris.yml --workspace ./project -- git status
 The policy resource is the executable name (here, `git`). Haris does not invoke a shell or interpret shell syntax. Arguments are passed directly to the executable. A policy decision of `allow` runs immediately; `ask` requests operator approval; `deny` blocks execution.
 
 **Important limitation:** setting the child's working directory does not confine the child process to that directory. The child inherits the caller's operating-system privileges, environment, and ordinary access to host resources. Do not allow untrusted or arbitrary executables and do not treat this feature as OS sandboxing. Network rules are not enforced in this phase.
+
+## Optional OS-level sandboxing (Phase 8)
+
+Command execution can be explicitly isolated on Linux with Bubblewrap. Install `bwrap`, then use `--sandbox`:
+
+~~~sh
+haris run --sandbox --policy ./haris.yml --workspace ./project -- git status
+haris mcp --sandbox --policy ./haris.yml --workspace ./project
+~~~
+
+The adapter creates isolated namespaces including a network namespace, mounts `/usr` read-only, mounts only the selected workspace as writable, provides `/dev`, `/proc`, and a temporary `/tmp`, and clears the inherited environment. The executable must resolve inside the workspace or `/usr`. If Bubblewrap is missing or sandbox setup fails, Haris refuses to run the command; it never silently falls back to ordinary execution.
+
+This adapter is currently Linux-only. On macOS and Windows, `--sandbox` fails closed until native adapters are implemented and reviewed. Sandboxing is opt-in and applies to command execution (including MCP `run_command`), not to Haris file operations. It does not impose CPU, memory, process-count, or disk quotas. See [sandboxing details](docs/sandboxing.md).
 
 ## Audit log
 
@@ -143,6 +156,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for build, test, and contribution instruc
 
 - [Architecture overview](docs/architecture.md)
 - [MCP proxy setup and security boundaries](docs/mcp.md)
+- [OS-level sandboxing and platform support](docs/sandboxing.md)
 - [Threat model](docs/threat-model.md)
 - [Security policy](SECURITY.md)
 - [Contributing guide](CONTRIBUTING.md)
