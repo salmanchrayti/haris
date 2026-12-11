@@ -183,9 +183,17 @@ impl Workspace {
     ) -> Result<std::process::ExitStatus, GuardError> {
         authorize(policy, Operation::Command, program, approvals)
             .map_err(|error| GuardError::Approval(error.to_string()))?;
-        let output = self.run_command_captured(program, args)?;
-        io::stdout().write_all(output.stdout.as_bytes())?;
-        io::stderr().write_all(output.stderr.as_bytes())?;
+        let output = Command::new(program)
+            .args(args)
+            .current_dir(&self.root)
+            .stdin(Stdio::inherit())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .output()?;
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        io::stdout().write_all(redaction::redact(&stdout).as_bytes())?;
+        io::stderr().write_all(redaction::redact(&stderr).as_bytes())?;
         io::stdout().flush()?;
         io::stderr().flush()?;
         Ok(output.status)
