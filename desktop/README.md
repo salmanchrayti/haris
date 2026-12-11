@@ -10,6 +10,8 @@ The Tauri desktop frontend is a local control surface for the shared Haris Rust 
 - Hold one pending approval request in Rust memory, bound to a backend-generated request ID, operation, path, and write contents.
 - Support allow-once, allow-and-remember for this process, and deny.
 - Persist a hash-chained audit log in the operating-system application-data directory. Audit failures block operations.
+- Create workspace snapshots outside the workspace through the shared Rust engine, guarded by `snapshot_create` policy.
+- Restore a named snapshot only after a fresh one-time human confirmation; policy deny blocks it, even policy allow cannot skip confirmation, and remembered approval is disabled.
 - Create snapshots outside the workspace through the shared Rust snapshot engine, guarded by `snapshot_create` policy.
 - Restore a named snapshot only after a fresh one-time human confirmation; policy deny always blocks it, and remembered approval is disabled.
 - Limit desktop writes to 1 MiB. No arbitrary shell command, raw filesystem API, or network listener is exposed.
