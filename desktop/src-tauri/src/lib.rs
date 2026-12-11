@@ -1,5 +1,5 @@
 use std::{path::{Path, PathBuf}, sync::Mutex};
-use haris::{approval::{authorize_with_decision, ApprovalDecision, ApprovalError, ApprovalSession}, audit::AuditLog, policy::{Decision, Operation, Policy}, workspace::Workspace};
+use haris::{approval::{authorize_with_decision, ApprovalDecision, ApprovalError, ApprovalSession}, audit::AuditLog, policy::{Decision, Operation, Policy}, snapshots, workspace::Workspace};
 use tauri::{Manager, State};
 
 const MAX_WRITE_BYTES: usize = 1024 * 1024;
@@ -8,9 +8,9 @@ const MAX_AUDIT_BYTES: u64 = 2 * 1024 * 1024;
 
 #[derive(Default)]
 struct DesktopState { policy: Option<Policy>, workspace: Option<Workspace>, approvals: ApprovalSession, pending: Option<PendingAction>, next_request_id: u64 }
-struct SetupState { inner: Mutex<DesktopState>, audit_path: PathBuf }
+struct SetupState { inner: Mutex<DesktopState>, audit_path: PathBuf, snapshot_store: PathBuf }
 #[derive(Clone)]
-enum PendingOperation { Read, Write { contents: String } }
+enum PendingOperation { Read, Write { contents: String }, SnapshotCreate { session: String }, SnapshotRollback { session: String } }
 #[derive(Clone)]
 struct PendingAction { id: u64, operation: Operation, resource: String, relative_path: PathBuf, action: PendingOperation }
 #[derive(serde::Serialize)]
@@ -28,14 +28,16 @@ fn audit(path: &Path, event: &str, details: &str) -> Result<(), String> {
 fn response(status: &str, op: Operation, resource: &str, id: Option<u64>, contents: Option<String>, message: &str) -> ActionResponse {
     ActionResponse { status: status.into(), operation: format!("{op:?}"), resource: resource.into(), pending_id: id, contents, message: message.into() }
 }
-fn perform(workspace: &Workspace, log: &Path, pending: &PendingAction) -> Result<Option<String>, String> {
-    let result = match &pending.action {
-        PendingOperation::Read => workspace.read_file(&pending.relative_path).map(Some).map_err(|e| e.to_string()),
-        PendingOperation::Write { contents } => workspace.write_file(&pending.relative_path, contents).map(|_| None).map_err(|e| e.to_string()),
+fn perform(workspace: &Workspace, log: &Path, store: &Path, pending: &PendingAction) -> Result<Option<String>, String> {
+    let (event, result) = match &pending.action {
+        PendingOperation::Read => ("file", workspace.read_file(&pending.relative_path).map(Some).map_err(|e| e.to_string())),
+        PendingOperation::Write { contents } => ("file", workspace.write_file(&pending.relative_path, contents).map(|_| None).map_err(|e| e.to_string())),
+        PendingOperation::SnapshotCreate { session } => ("snapshot.create", snapshots::create(workspace.root(), store, session).map(|info| Some(format!("Snapshot '{}' created · {} files · {} directories", info.session, info.files, info.directories))).map_err(|e| e.to_string())),
+        PendingOperation::SnapshotRollback { session } => ("snapshot.rollback", snapshots::rollback(workspace.root(), store, session).map(|info| Some(format!("Workspace restored from '{}' · {} files · {} directories", info.session, info.files, info.directories))).map_err(|e| e.to_string())),
     };
     match result {
-        Ok(value) => { audit(log, "file.completed", &format!("operation={:?} resource={:?}", pending.operation, pending.resource))?; Ok(value) }
-        Err(error) => { audit(log, "file.failed", &format!("operation={:?} resource={:?} error={error}", pending.operation, pending.resource))?; Err(error) }
+        Ok(value) => { audit(log, &format!("{event}.completed"), &format!("operation={:?} resource={:?}", pending.operation, pending.resource))?; Ok(value) }
+        Err(error) => { audit(log, &format!("{event}.failed"), &format!("operation={:?} resource={:?} error={error}", pending.operation, pending.resource))?; Err(error) }
     }
 }
 fn request(inner: &mut DesktopState, log: &Path, store: &Path, operation: Operation, path: PathBuf, action: PendingOperation) -> Result<ActionResponse, String> {
@@ -49,7 +51,7 @@ fn request(inner: &mut DesktopState, log: &Path, store: &Path, operation: Operat
         Ok(()) => {
             audit(log, if decision == Decision::Ask { "approval.remembered" } else { "authorization.granted" }, &format!("operation={operation:?} resource={resource:?}"))?;
             let pending = PendingAction { id: 0, operation, resource: resource.clone(), relative_path: path, action };
-            let contents = perform(workspace, log, &pending)?;
+            let contents = perform(workspace, log, store, &pending)?;
             Ok(response("completed", operation, &resource, None, contents, "Operation completed and recorded in the audit log."))
         }
         Err(ApprovalError::ApprovalRequired { .. }) => {
@@ -187,7 +189,7 @@ fn resolve_approval(request_id: u64, decision: String, state: State<'_, SetupSta
         return Err(error.to_string());
     }
     audit(&state.audit_path, "approval.granted", &format!("request_id={} operation={:?} resource={:?}", pending.id, pending.operation, pending.resource))?;
-    let contents = perform(workspace, &state.audit_path, &pending)?;
+    let contents = perform(workspace, &state.audit_path, &state.snapshot_store, &pending)?;
     Ok(response("completed", pending.operation, &pending.resource, None, contents, "Your decision was applied. The operation completed and was recorded."))
 }
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -195,7 +197,9 @@ pub fn run() {
     tauri::Builder::default().setup(|app| {
         let data_dir = app.path().app_data_dir()?;
         std::fs::create_dir_all(&data_dir)?;
-        app.manage(SetupState { inner: Mutex::new(DesktopState::default()), audit_path: data_dir.join("audit.jsonl") });
+        let snapshot_store = data_dir.join("snapshots");
+        std::fs::create_dir_all(&snapshot_store)?;
+        app.manage(SetupState { inner: Mutex::new(DesktopState::default()), audit_path: data_dir.join("audit.jsonl"), snapshot_store });
         Ok(())
     })
     .invoke_handler(tauri::generate_handler![validate_policy, validate_workspace, request_file_read, request_file_write, request_snapshot_create, request_snapshot_rollback, resolve_approval, verify_audit])
