@@ -35,14 +35,46 @@ jobs:
         working-directory: desktop/src-tauri
         run: cargo generate-lockfile
 
-      - name: Align Tauri runtime crate versions
-        working-directory: desktop/src-tauri
-        run: |
-          cargo update -p tauri-runtime --precise 2.11.5
-          cargo update -p tauri-runtime-wry --precise 2.11.5
-
       - name: Install Tauri CLI
         run: cargo install tauri-cli --locked
+
+      - name: Generate Windows application icon
+        shell: pwsh
+        working-directory: desktop/src-tauri
+        run: |
+          New-Item -ItemType Directory -Force icons | Out-Null
+          Add-Type -AssemblyName System.Drawing
+          $bitmap = New-Object System.Drawing.Bitmap 256, 256
+          $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+          $graphics.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+          $graphics.Clear([System.Drawing.Color]::FromArgb(15, 23, 42))
+          $font = New-Object System.Drawing.Font "Arial", 150, ([System.Drawing.FontStyle]::Bold), ([System.Drawing.GraphicsUnit]::Pixel)
+          $brush = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::White)
+          $graphics.DrawString("H", $font, $brush, 42, 25)
+          $pngStream = New-Object System.IO.MemoryStream
+          $bitmap.Save($pngStream, [System.Drawing.Imaging.ImageFormat]::Png)
+          $png = $pngStream.ToArray()
+          $icoStream = [System.IO.File]::Create((Join-Path (Get-Location) "icons/icon.ico"))
+          $writer = New-Object System.IO.BinaryWriter($icoStream)
+          $writer.Write([UInt16]0)
+          $writer.Write([UInt16]1)
+          $writer.Write([UInt16]1)
+          $writer.Write([Byte]0)
+          $writer.Write([Byte]0)
+          $writer.Write([Byte]0)
+          $writer.Write([Byte]0)
+          $writer.Write([UInt16]1)
+          $writer.Write([UInt16]32)
+          $writer.Write([UInt32]$png.Length)
+          $writer.Write([UInt32]22)
+          $writer.Write($png)
+          $writer.Dispose()
+          $pngStream.Dispose()
+          $brush.Dispose()
+          $font.Dispose()
+          $graphics.Dispose()
+          $bitmap.Dispose()
+          if ((Get-Item "icons/icon.ico").Length -le 22) { throw "Generated icon is empty" }
 
       - name: Build NSIS installer
         working-directory: desktop/src-tauri
