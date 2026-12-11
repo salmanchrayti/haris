@@ -50,6 +50,9 @@ enum Commands {
     },
     /// Restore a workspace from a verified snapshot.
     Rollback {
+        /// YAML policy file.
+        #[arg(long)]
+        policy: PathBuf,
         /// Workspace directory to replace.
         #[arg(long)]
         workspace: PathBuf,
@@ -92,6 +95,9 @@ enum Commands {
 enum SnapshotCommands {
     /// Save the current workspace as a named session snapshot.
     Create {
+        /// YAML policy file.
+        #[arg(long)]
+        policy: PathBuf,
         #[arg(long)]
         workspace: PathBuf,
         #[arg(long)]
@@ -209,11 +215,19 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
         },
         Commands::Snapshot { command } => match command {
             SnapshotCommands::Create {
+                policy,
                 workspace,
                 store,
                 session,
             } => {
-                let result = create_snapshot(&workspace, &store, &session)?;
+                let policy = Policy::from_path(&policy)?;
+                let workspace = Workspace::open(&workspace)?;
+                let resource = workspace.root().to_string_lossy().into_owned();
+                let mut approvals = ApprovalSession::default();
+                audited_authorize(&policy, Operation::SnapshotCreate, &resource, &mut approvals, audit_log.as_deref())?;
+                let result = audited_operation(audit_log.as_deref(), "snapshot.create", &resource, || {
+                    create_snapshot(workspace.root(), &store, &session)
+                })?;
                 println!(
                     "Snapshot '{}' created: {} file(s), {} director(y/ies)",
                     result.session, result.files, result.directories
@@ -221,11 +235,19 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
             }
         },
         Commands::Rollback {
+            policy,
             workspace,
             store,
             session,
         } => {
-            let result = rollback_snapshot(&workspace, &store, &session)?;
+            let policy = Policy::from_path(&policy)?;
+            let workspace = Workspace::open(&workspace)?;
+            let resource = format!("{}::{session}", workspace.root().display());
+            let mut approvals = ApprovalSession::default();
+            audited_authorize(&policy, Operation::SnapshotRollback, &resource, &mut approvals, audit_log.as_deref())?;
+            let result = audited_operation(audit_log.as_deref(), "snapshot.rollback", &resource, || {
+                rollback_snapshot(workspace.root(), &store, &session)
+            })?;
             println!(
                 "Workspace restored from '{}': {} file(s), {} director(y/ies)",
                 result.session, result.files, result.directories
