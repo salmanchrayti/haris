@@ -44,7 +44,7 @@ jobs:
         run: cargo test --all-targets --all-features
       - name: Upload resolved Cargo lockfile
         if: matrix.os == 'ubuntu-latest'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: resolved-cargo-lock
           path: Cargo.lock
