@@ -80,10 +80,11 @@ fn redact_assignment(line: &str) -> String {
                     }
                 } else {
                     let mut end = separator;
+                    let authorization_value = key.eq_ignore_ascii_case("authorization");
                     while end < bytes.len()
                         && bytes[end] != b','
                         && bytes[end] != b';'
-                        && !bytes[end].is_ascii_whitespace()
+                        && (authorization_value || !bytes[end].is_ascii_whitespace())
                     {
                         end += 1;
                     }
@@ -214,6 +215,7 @@ mod tests {
         let input = "Authorization: Bearer abc.def.ghi\nghp_abcdefghijklmnopqrstuvwxyz123456";
         let output = redact(input);
         assert!(!output.contains("abc.def.ghi"));
+        assert!(!output.contains("Bearer"));
         assert!(!output.contains("ghp_abcdefghijklmnopqrstuvwxyz123456"));
     }
 
