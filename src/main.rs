@@ -7,8 +7,8 @@ pub mod workspace;
 
 use std::{io::Write, path::PathBuf};
 
-use clap::{Parser, Subcommand};
 use audit::AuditLog;
+use clap::{Parser, Subcommand};
 use policy::{Operation, Policy};
 use workspace::{enforce, Workspace};
 
@@ -66,9 +66,7 @@ enum LogCommands {
         details: String,
     },
     /// Verify the audit log hash chain.
-    Verify {
-        log: PathBuf,
-    },
+    Verify { log: PathBuf },
 }
 
 #[derive(Debug, Subcommand)]
@@ -121,7 +119,11 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
             );
         }
         Commands::Log { command } => match command {
-            LogCommands::Append { log, event, details } => {
+            LogCommands::Append {
+                log,
+                event,
+                details,
+            } => {
                 let result = AuditLog::append(&log, &event, &details)?;
                 println!(
                     "Appended record {}. Chain head: {}",
