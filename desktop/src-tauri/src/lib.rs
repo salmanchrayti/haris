@@ -38,7 +38,7 @@ fn perform(workspace: &Workspace, log: &Path, pending: &PendingAction) -> Result
         Err(error) => { audit(log, "file.failed", &format!("operation={:?} resource={:?} error={error}", pending.operation, pending.resource))?; Err(error) }
     }
 }
-fn request(inner: &mut DesktopState, log: &Path, operation: Operation, path: PathBuf, action: PendingOperation) -> Result<ActionResponse, String> {
+fn request(inner: &mut DesktopState, log: &Path, store: &Path, operation: Operation, path: PathBuf, action: PendingOperation) -> Result<ActionResponse, String> {
     if inner.pending.is_some() { return Err("Resolve the existing approval request before starting another action.".into()); }
     let policy = inner.policy.as_ref().ok_or("Load a valid policy first.")?;
     let workspace = inner.workspace.as_ref().ok_or("Connect a workspace first.")?;
@@ -106,20 +106,79 @@ fn verify_audit(state: State<'_, SetupState>) -> Result<AuditSummary, String> {
 fn request_file_read(path: String, state: State<'_, SetupState>) -> Result<ActionResponse, String> {
     if path.len() > MAX_PATH_BYTES { return Err("The file path is too long.".into()); }
     let mut inner = state.inner.lock().map_err(|_| "Application state unavailable; restart Haris.".to_owned())?;
-    request(&mut inner, &state.audit_path, Operation::FileRead, PathBuf::from(path), PendingOperation::Read)
+    request(&mut inner, &state.audit_path, &state.snapshot_store, Operation::FileRead, PathBuf::from(path), PendingOperation::Read)
 }
 #[tauri::command]
 fn request_file_write(path: String, contents: String, state: State<'_, SetupState>) -> Result<ActionResponse, String> {
     if path.len() > MAX_PATH_BYTES { return Err("The file path is too long.".into()); }
     if contents.len() > MAX_WRITE_BYTES { return Err("Writes are limited to 1 MiB per operation.".into()); }
     let mut inner = state.inner.lock().map_err(|_| "Application state unavailable; restart Haris.".to_owned())?;
-    request(&mut inner, &state.audit_path, Operation::FileWrite, PathBuf::from(path), PendingOperation::Write { contents })
+    request(&mut inner, &state.audit_path, &state.snapshot_store, Operation::FileWrite, PathBuf::from(path), PendingOperation::Write { contents })
 }
+fn queue_snapshot_approval(inner: &mut DesktopState, log: &Path, operation: Operation, resource: String, action: PendingOperation) -> Result<ActionResponse, String> {
+    if inner.pending.is_some() { return Err("Resolve the existing approval request before starting another action.".into()); }
+    inner.next_request_id = inner.next_request_id.wrapping_add(1).max(1);
+    let id = inner.next_request_id;
+    audit(log, "approval.requested", &format!("request_id={id} operation={operation:?} resource={resource:?}"))?;
+    inner.pending = Some(PendingAction { id, operation, resource: resource.clone(), relative_path: PathBuf::new(), action });
+    Ok(response("approval_required", operation, &resource, Some(id), None, "Explicit human confirmation is required."))
+}
+
+#[tauri::command]
+fn request_snapshot_create(session: String, state: State<'_, SetupState>) -> Result<ActionResponse, String> {
+    if session.is_empty() || session.len() > 80 || !session.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') {
+        return Err("Snapshot ID must use 1–80 ASCII letters, digits, hyphens, or underscores.".into());
+    }
+    let mut inner = state.inner.lock().map_err(|_| "Application state unavailable; restart Haris.".to_owned())?;
+    let workspace = inner.workspace.as_ref().ok_or("Connect a workspace first.")?;
+    let resource = workspace.root().to_string_lossy().into_owned();
+    let policy = inner.policy.as_ref().ok_or("Load a valid policy first.")?;
+    let decision = policy.decide(Operation::SnapshotCreate, &resource);
+    audit(&state.audit_path, "policy.decision", &format!("operation=SnapshotCreate resource={resource:?} decision={decision:?}"))?;
+    match authorize_with_decision(policy, Operation::SnapshotCreate, &resource, &mut inner.approvals, None) {
+        Ok(()) => {
+            audit(&state.audit_path, "authorization.granted", &format!("operation=SnapshotCreate resource={resource:?}"))?;
+            let pending = PendingAction { id: 0, operation: Operation::SnapshotCreate, resource: resource.clone(), relative_path: PathBuf::new(), action: PendingOperation::SnapshotCreate { session } };
+            let workspace = inner.workspace.as_ref().ok_or("Workspace is no longer available.")?;
+            let contents = perform(workspace, &state.audit_path, &state.snapshot_store, &pending)?;
+            Ok(response("completed", Operation::SnapshotCreate, &resource, None, contents.clone(), contents.as_deref().unwrap_or("Snapshot created.")))
+        }
+        Err(ApprovalError::ApprovalRequired { .. }) => queue_snapshot_approval(&mut inner, &state.audit_path, Operation::SnapshotCreate, resource, PendingOperation::SnapshotCreate { session }),
+        Err(error) => {
+            audit(&state.audit_path, "authorization.denied", &format!("operation=SnapshotCreate resource={resource:?} reason={error}"))?;
+            Err(error.to_string())
+        }
+    }
+}
+
+#[tauri::command]
+fn request_snapshot_rollback(session: String, state: State<'_, SetupState>) -> Result<ActionResponse, String> {
+    if session.is_empty() || session.len() > 80 || !session.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') {
+        return Err("Snapshot ID must use 1–80 ASCII letters, digits, hyphens, or underscores.".into());
+    }
+    let mut inner = state.inner.lock().map_err(|_| "Application state unavailable; restart Haris.".to_owned())?;
+    let workspace = inner.workspace.as_ref().ok_or("Connect a workspace first.")?;
+    let resource = format!("{}::{session}", workspace.root().to_string_lossy());
+    let policy = inner.policy.as_ref().ok_or("Load a valid policy first.")?;
+    let decision = policy.decide(Operation::SnapshotRollback, &resource);
+    audit(&state.audit_path, "policy.decision", &format!("operation=SnapshotRollback resource={resource:?} decision={decision:?}"))?;
+    if decision == Decision::Deny {
+        audit(&state.audit_path, "authorization.denied", &format!("operation=SnapshotRollback resource={resource:?}"))?;
+        return Err("Policy denies restoring this snapshot.".into());
+    }
+    // A rollback always pauses for a fresh, one-time human confirmation, even when policy says allow.
+    queue_snapshot_approval(&mut inner, &state.audit_path, Operation::SnapshotRollback, resource, PendingOperation::SnapshotRollback { session })
+}
+
 #[tauri::command]
 fn resolve_approval(request_id: u64, decision: String, state: State<'_, SetupState>) -> Result<ActionResponse, String> {
     let human = match decision.as_str() { "allow_once" => ApprovalDecision::AllowOnce, "allow_remember" => ApprovalDecision::AllowAndRemember, "deny" => ApprovalDecision::Deny, _ => return Err("Unknown approval decision.".into()) };
     let mut inner = state.inner.lock().map_err(|_| "Application state unavailable; restart Haris.".to_owned())?;
     let pending = inner.pending.take().ok_or("There is no pending approval.")?;
+    if matches!(pending.action, PendingOperation::SnapshotRollback { .. }) && human != ApprovalDecision::AllowOnce {
+        inner.pending = Some(pending);
+        return Err("Snapshot rollback requires a one-time confirmation; remembered approval is disabled.".into());
+    }
     if pending.id != request_id { inner.pending = Some(pending); return Err("Approval request is stale or does not match.".into()); }
     let policy = inner.policy.as_ref().ok_or("Policy is no longer available.")?;
     let workspace = inner.workspace.as_ref().ok_or("Workspace is no longer available.")?;
@@ -139,6 +198,6 @@ pub fn run() {
         app.manage(SetupState { inner: Mutex::new(DesktopState::default()), audit_path: data_dir.join("audit.jsonl") });
         Ok(())
     })
-    .invoke_handler(tauri::generate_handler![validate_policy, validate_workspace, request_file_read, request_file_write, resolve_approval, verify_audit])
+    .invoke_handler(tauri::generate_handler![validate_policy, validate_workspace, request_file_read, request_file_write, request_snapshot_create, request_snapshot_rollback, resolve_approval, verify_audit])
     .run(tauri::generate_context!()).expect("error while running Haris desktop application");
 }
