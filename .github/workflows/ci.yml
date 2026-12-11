@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, "phase-3/audit-log"]
   pull_request:
     branches: [main, "phase-**"]
     # Run automatically when a PR is opened, not on every subsequent push.
