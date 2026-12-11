@@ -44,7 +44,7 @@ jobs:
         if: runner.os != 'Windows'
         shell: bash
         run: |
-          mkdir -p stage/docs
+          mkdir -p dist stage/docs
           cp target/release/haris stage/
           cp README.md LICENSE-MIT LICENSE-APACHE stage/
           cp docs/sandboxing.md stage/docs/
@@ -53,7 +53,7 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path stage/docs | Out-Null
+          New-Item -ItemType Directory -Force -Path dist, stage/docs | Out-Null
           Copy-Item target/release/haris.exe stage/
           Copy-Item README.md, LICENSE-MIT, LICENSE-APACHE stage/
           Copy-Item docs/sandboxing.md stage/docs/
