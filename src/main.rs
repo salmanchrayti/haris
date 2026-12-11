@@ -203,7 +203,12 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
             } => {
                 let policy = Policy::from_path(&policy)?;
                 let mut approvals = ApprovalSession::default();
-                authorize(&policy, Operation::FileRead, &path.to_string_lossy(), &mut approvals)?;
+                authorize(
+                    &policy,
+                    Operation::FileRead,
+                    &path.to_string_lossy(),
+                    &mut approvals,
+                )?;
                 let workspace = Workspace::open(&workspace)?;
                 print!("{}", workspace.read_file(&path)?);
             }
@@ -215,7 +220,12 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
             } => {
                 let policy = Policy::from_path(&policy)?;
                 let mut approvals = ApprovalSession::default();
-                authorize(&policy, Operation::FileWrite, &path.to_string_lossy(), &mut approvals)?;
+                authorize(
+                    &policy,
+                    Operation::FileWrite,
+                    &path.to_string_lossy(),
+                    &mut approvals,
+                )?;
                 let workspace = Workspace::open(&workspace)?;
                 workspace.write_file(&path, &contents)?;
                 println!("Wrote {}", path.display());
