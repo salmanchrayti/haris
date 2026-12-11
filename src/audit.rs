@@ -220,15 +220,22 @@ mod tests {
     use super::*;
     use std::{
         fs,
+        sync::atomic::{AtomicU64, Ordering},
         time::{SystemTime, UNIX_EPOCH},
     };
 
+    static NEXT_TEMP_FILE_ID: AtomicU64 = AtomicU64::new(0);
+
     fn temp_file() -> std::path::PathBuf {
-        let nonce = SystemTime::now()
+        let timestamp = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap()
             .as_nanos();
-        std::env::temp_dir().join(format!("haris-audit-{nonce}.jsonl"))
+        let unique_id = NEXT_TEMP_FILE_ID.fetch_add(1, Ordering::Relaxed);
+        std::env::temp_dir().join(format!(
+            "haris-audit-{}-{timestamp}-{unique_id}.jsonl",
+            std::process::id()
+        ))
     }
 
     #[test]
