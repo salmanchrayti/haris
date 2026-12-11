@@ -5,7 +5,7 @@
 
 use std::{
     collections::HashSet,
-    io::{self, Write},
+    io::{self, BufRead, Write},
 };
 
 use crate::policy::{Decision, Operation, Policy};
@@ -63,6 +63,28 @@ pub fn authorize(
     resource: &str,
     session: &mut ApprovalSession,
 ) -> Result<(), ApprovalError> {
+    let stdin = io::stdin();
+    let stdout = io::stdout();
+    authorize_with_io(
+        policy,
+        operation,
+        resource,
+        session,
+        &mut stdin.lock(),
+        &mut stdout.lock(),
+    )
+}
+
+/// Authorize using caller-provided streams. MCP stdio servers use a separate
+/// terminal device for approval so protocol messages remain on stdin/stdout.
+pub fn authorize_with_io<R: BufRead, W: Write>(
+    policy: &Policy,
+    operation: Operation,
+    resource: &str,
+    session: &mut ApprovalSession,
+    input: &mut R,
+    output: &mut W,
+) -> Result<(), ApprovalError> {
     match policy.decide(operation, resource) {
         Decision::Allow => Ok(()),
         Decision::Deny => Err(ApprovalError::Denied {
@@ -70,16 +92,17 @@ pub fn authorize(
             resource: resource.to_owned(),
         }),
         Decision::Ask if session.contains(operation, resource) => Ok(()),
-        Decision::Ask => prompt(operation, resource, session),
+        Decision::Ask => prompt(operation, resource, session, input, output),
     }
 }
 
-fn prompt(
+fn prompt<R: BufRead, W: Write>(
     operation: Operation,
     resource: &str,
     session: &mut ApprovalSession,
+    input: &mut R,
+    stdout: &mut W,
 ) -> Result<(), ApprovalError> {
-    let mut stdout = io::stdout().lock();
     writeln!(stdout)?;
     writeln!(stdout, "┌──────────────────────────────────────────────┐")?;
     writeln!(stdout, "│              HARIS APPROVAL                  │")?;
@@ -95,9 +118,7 @@ fn prompt(
     stdout.flush()?;
 
     let mut choice = String::new();
-    io::stdin()
-        .read_line(&mut choice)
-        .map_err(ApprovalError::Io)?;
+    input.read_line(&mut choice).map_err(ApprovalError::Io)?;
 
     match choice.trim().to_ascii_lowercase().as_str() {
         "a" => Ok(()),
