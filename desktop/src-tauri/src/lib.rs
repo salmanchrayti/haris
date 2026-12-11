@@ -177,11 +177,17 @@ fn resolve_approval(request_id: u64, decision: String, state: State<'_, SetupSta
     let human = match decision.as_str() { "allow_once" => ApprovalDecision::AllowOnce, "allow_remember" => ApprovalDecision::AllowAndRemember, "deny" => ApprovalDecision::Deny, _ => return Err("Unknown approval decision.".into()) };
     let mut inner = state.inner.lock().map_err(|_| "Application state unavailable; restart Haris.".to_owned())?;
     let pending = inner.pending.take().ok_or("There is no pending approval.")?;
-    if matches!(&pending.action, PendingOperation::SnapshotRollback { .. }) && human != ApprovalDecision::AllowOnce {
-        inner.pending = Some(pending);
-        return Err("Snapshot rollback requires a one-time confirmation; remembered approval is disabled.".into());
-    }
     if pending.id != request_id { inner.pending = Some(pending); return Err("Approval request is stale or does not match.".into()); }
+    if matches!(&pending.action, PendingOperation::SnapshotRollback { .. }) {
+        if human == ApprovalDecision::Deny {
+            audit(&state.audit_path, "approval.denied", &format!("request_id={} operation=SnapshotRollback resource={:?}", pending.id, pending.resource))?;
+            return Ok(response("denied", pending.operation, &pending.resource, None, None, "Restore denied. The workspace was not changed."));
+        }
+        if human != ApprovalDecision::AllowOnce {
+            inner.pending = Some(pending);
+            return Err("Snapshot rollback requires a one-time confirmation; remembered approval is disabled.".into());
+        }
+    }
     let policy = inner.policy.as_ref().ok_or("Policy is no longer available.")?;
     let workspace = inner.workspace.as_ref().ok_or("Workspace is no longer available.")?;
     if let Err(error) = authorize_with_decision(policy, pending.operation, &pending.resource, &mut inner.approvals, Some(human)) {
