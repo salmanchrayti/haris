@@ -292,6 +292,17 @@ mod tests {
     }
 
     #[test]
+    fn redacts_secret_values_before_persisting_audit_records() {
+        let path = temp_file();
+        AuditLog::append(&path, "event", "API_TOKEN=abc123").unwrap();
+        let stored = fs::read_to_string(&path).unwrap();
+        assert!(!stored.contains("abc123"));
+        assert!(stored.contains("[REDACTED]"));
+        assert!(AuditLog::verify(&path).is_ok());
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn rejects_empty_event_name() {
         let path = temp_file();
         assert!(AuditLog::append(&path, "  ", "details").is_err());
