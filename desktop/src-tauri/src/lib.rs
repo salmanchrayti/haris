@@ -1,121 +1,128 @@
-use std::{
-    path::PathBuf,
-    sync::Mutex,
-};
+use std::{path::{Path, PathBuf}, sync::Mutex};
+use haris::{approval::{authorize_with_decision, ApprovalDecision, ApprovalError, ApprovalSession}, audit::AuditLog, policy::{Decision, Operation, Policy}, workspace::Workspace};
+use tauri::{Manager, State};
 
-use haris::{
-    policy::{Decision, Policy},
-    workspace::Workspace,
-};
-use tauri::State;
+const MAX_WRITE_BYTES: usize = 1024 * 1024;
+const MAX_PATH_BYTES: usize = 4096;
 
 #[derive(Default)]
-struct SetupState {
-    policy: Mutex<Option<Policy>>,
-    workspace: Mutex<Option<Workspace>>,
-}
-
+struct DesktopState { policy: Option<Policy>, workspace: Option<Workspace>, approvals: ApprovalSession, pending: Option<PendingAction>, next_request_id: u64 }
+struct SetupState { inner: Mutex<DesktopState>, audit_path: PathBuf }
+#[derive(Clone)]
+enum PendingOperation { Read, Write { contents: String } }
+#[derive(Clone)]
+struct PendingAction { id: u64, operation: Operation, resource: String, relative_path: PathBuf, action: PendingOperation }
 #[derive(serde::Serialize)]
-struct PolicySummary {
-    path: String,
-    version: u32,
-    rules: usize,
-    allow: usize,
-    ask: usize,
-    deny: usize,
-}
-
+struct PolicySummary { path: String, version: u32, rules: usize, allow: usize, ask: usize, deny: usize }
 #[derive(serde::Serialize)]
-struct WorkspaceSummary {
-    path: String,
+struct WorkspaceSummary { path: String }
+#[derive(serde::Serialize)]
+struct ActionResponse { status: String, operation: String, resource: String, pending_id: Option<u64>, contents: Option<String>, message: String }
+
+fn audit(path: &Path, event: &str, details: &str) -> Result<(), String> {
+    AuditLog::record(Some(path), event, details).map_err(|e| format!("Audit log unavailable; operation blocked: {e}"))
+}
+fn response(status: &str, op: Operation, resource: &str, id: Option<u64>, contents: Option<String>, message: &str) -> ActionResponse {
+    ActionResponse { status: status.into(), operation: format!("{op:?}"), resource: resource.into(), pending_id: id, contents, message: message.into() }
+}
+fn perform(workspace: &Workspace, log: &Path, pending: &PendingAction) -> Result<Option<String>, String> {
+    let result = match &pending.action {
+        PendingOperation::Read => workspace.read_file(&pending.relative_path).map(Some).map_err(|e| e.to_string()),
+        PendingOperation::Write { contents } => workspace.write_file(&pending.relative_path, contents).map(|_| None).map_err(|e| e.to_string()),
+    };
+    match result {
+        Ok(value) => { audit(log, "file.completed", &format!("operation={:?} resource={:?}", pending.operation, pending.resource))?; Ok(value) }
+        Err(error) => { audit(log, "file.failed", &format!("operation={:?} resource={:?} error={error}", pending.operation, pending.resource))?; Err(error) }
+    }
+}
+fn request(inner: &mut DesktopState, log: &Path, operation: Operation, path: PathBuf, action: PendingOperation) -> Result<ActionResponse, String> {
+    if inner.pending.is_some() { return Err("Resolve the existing approval request before starting another action.".into()); }
+    let policy = inner.policy.as_ref().ok_or("Load a valid policy first.")?;
+    let workspace = inner.workspace.as_ref().ok_or("Connect a workspace first.")?;
+    let resource = path.to_str().ok_or("The workspace path must be valid UTF-8.")?.to_owned();
+    let decision = policy.decide(operation, &resource);
+    audit(log, "policy.decision", &format!("operation={operation:?} resource={resource:?} decision={decision:?}"))?;
+    match authorize_with_decision(policy, operation, &resource, &mut inner.approvals, None) {
+        Ok(()) => {
+            audit(log, if decision == Decision::Ask { "approval.remembered" } else { "authorization.granted" }, &format!("operation={operation:?} resource={resource:?}"))?;
+            let pending = PendingAction { id: 0, operation, resource: resource.clone(), relative_path: path, action };
+            let contents = perform(workspace, log, &pending)?;
+            Ok(response("completed", operation, &resource, None, contents, "Operation completed and recorded in the audit log."))
+        }
+        Err(ApprovalError::ApprovalRequired { .. }) => {
+            inner.next_request_id = inner.next_request_id.wrapping_add(1).max(1);
+            let id = inner.next_request_id;
+            audit(log, "approval.requested", &format!("request_id={id} operation={operation:?} resource={resource:?}"))?;
+            inner.pending = Some(PendingAction { id, operation, resource: resource.clone(), relative_path: path, action });
+            Ok(response("approval_required", operation, &resource, Some(id), None, "This action is waiting for your decision."))
+        }
+        Err(error) => {
+            audit(log, "authorization.denied", &format!("operation={operation:?} resource={resource:?} reason={error}"))?;
+            Err(error.to_string())
+        }
+    }
 }
 
 #[tauri::command]
 fn validate_policy(path: String, state: State<'_, SetupState>) -> Result<PolicySummary, String> {
-    {
-        let mut active = state
-            .policy
-            .lock()
-            .map_err(|_| "Policy state is unavailable; restart Haris.".to_owned())?;
-        *active = None;
-    }
-
+    let mut inner = state.inner.lock().map_err(|_| "Application state unavailable; restart Haris.".to_owned())?;
+    inner.policy = None; inner.pending = None;
     let requested = PathBuf::from(path.trim());
-    if requested.as_os_str().is_empty() {
-        return Err("Enter the path to a policy file.".to_owned());
-    }
-
-    let canonical = std::fs::canonicalize(&requested)
-        .map_err(|error| format!("Cannot access policy file: {error}"))?;
-    if !canonical.is_file() {
-        return Err("The selected policy path is not a regular file.".to_owned());
-    }
-
-    let policy = Policy::from_path(&canonical).map_err(|error| error.to_string())?;
-    let mut summary = PolicySummary {
-        path: canonical.display().to_string(),
-        version: policy.version,
-        rules: policy.rules.len(),
-        allow: 0,
-        ask: 0,
-        deny: 0,
-    };
-
-    for rule in &policy.rules {
-        match rule.decision {
-            Decision::Allow => summary.allow += 1,
-            Decision::Ask => summary.ask += 1,
-            Decision::Deny => summary.deny += 1,
-        }
-    }
-
-    let mut active = state
-        .policy
-        .lock()
-        .map_err(|_| "Policy state is unavailable; restart Haris.".to_owned())?;
-    *active = Some(policy);
-    Ok(summary)
+    if requested.as_os_str().is_empty() { return Err("Enter the path to a policy file.".into()); }
+    let canonical = std::fs::canonicalize(&requested).map_err(|e| format!("Cannot access policy file: {e}"))?;
+    if !canonical.is_file() { return Err("The selected policy path is not a regular file.".into()); }
+    let policy = Policy::from_path(&canonical).map_err(|e| e.to_string())?;
+    let mut summary = PolicySummary { path: canonical.display().to_string(), version: policy.version, rules: policy.rules.len(), allow: 0, ask: 0, deny: 0 };
+    for rule in &policy.rules { match rule.decision { Decision::Allow => summary.allow += 1, Decision::Ask => summary.ask += 1, Decision::Deny => summary.deny += 1 } }
+    inner.policy = Some(policy); Ok(summary)
 }
-
 #[tauri::command]
-fn validate_workspace(
-    path: String,
-    state: State<'_, SetupState>,
-) -> Result<WorkspaceSummary, String> {
-    {
-        let mut active = state
-            .workspace
-            .lock()
-            .map_err(|_| "Workspace state is unavailable; restart Haris.".to_owned())?;
-        *active = None;
-    }
-
+fn validate_workspace(path: String, state: State<'_, SetupState>) -> Result<WorkspaceSummary, String> {
+    let mut inner = state.inner.lock().map_err(|_| "Application state unavailable; restart Haris.".to_owned())?;
+    inner.workspace = None; inner.pending = None;
     let requested = PathBuf::from(path.trim());
-    if requested.as_os_str().is_empty() {
-        return Err("Enter the path to a workspace folder.".to_owned());
-    }
-
-    let workspace = Workspace::open(&requested).map_err(|error| error.to_string())?;
-    let summary = WorkspaceSummary {
-        path: workspace.root().display().to_string(),
-    };
-
-    let mut active = state
-        .workspace
-        .lock()
-        .map_err(|_| "Workspace state is unavailable; restart Haris.".to_owned())?;
-    *active = Some(workspace);
-    Ok(summary)
+    if requested.as_os_str().is_empty() { return Err("Enter the path to a workspace folder.".into()); }
+    let workspace = Workspace::open(&requested).map_err(|e| e.to_string())?;
+    let summary = WorkspaceSummary { path: workspace.root().display().to_string() };
+    inner.workspace = Some(workspace); Ok(summary)
 }
-
+#[tauri::command]
+fn request_file_read(path: String, state: State<'_, SetupState>) -> Result<ActionResponse, String> {
+    if path.len() > MAX_PATH_BYTES { return Err("The file path is too long.".into()); }
+    let mut inner = state.inner.lock().map_err(|_| "Application state unavailable; restart Haris.".to_owned())?;
+    request(&mut inner, &state.audit_path, Operation::FileRead, PathBuf::from(path), PendingOperation::Read)
+}
+#[tauri::command]
+fn request_file_write(path: String, contents: String, state: State<'_, SetupState>) -> Result<ActionResponse, String> {
+    if path.len() > MAX_PATH_BYTES { return Err("The file path is too long.".into()); }
+    if contents.len() > MAX_WRITE_BYTES { return Err("Writes are limited to 1 MiB per operation.".into()); }
+    let mut inner = state.inner.lock().map_err(|_| "Application state unavailable; restart Haris.".to_owned())?;
+    request(&mut inner, &state.audit_path, Operation::FileWrite, PathBuf::from(path), PendingOperation::Write { contents })
+}
+#[tauri::command]
+fn resolve_approval(request_id: u64, decision: String, state: State<'_, SetupState>) -> Result<ActionResponse, String> {
+    let human = match decision.as_str() { "allow_once" => ApprovalDecision::AllowOnce, "allow_remember" => ApprovalDecision::AllowAndRemember, "deny" => ApprovalDecision::Deny, _ => return Err("Unknown approval decision.".into()) };
+    let mut inner = state.inner.lock().map_err(|_| "Application state unavailable; restart Haris.".to_owned())?;
+    let pending = inner.pending.take().ok_or("There is no pending approval.")?;
+    if pending.id != request_id { inner.pending = Some(pending); return Err("Approval request is stale or does not match.".into()); }
+    let policy = inner.policy.as_ref().ok_or("Policy is no longer available.")?;
+    let workspace = inner.workspace.as_ref().ok_or("Workspace is no longer available.")?;
+    if let Err(error) = authorize_with_decision(policy, pending.operation, &pending.resource, &mut inner.approvals, Some(human)) {
+        audit(&state.audit_path, "approval.denied", &format!("request_id={} operation={:?} resource={:?} reason={error}", pending.id, pending.operation, pending.resource))?;
+        return Err(error.to_string());
+    }
+    audit(&state.audit_path, "approval.granted", &format!("request_id={} operation={:?} resource={:?}", pending.id, pending.operation, pending.resource))?;
+    let contents = perform(workspace, &state.audit_path, &pending)?;
+    Ok(response("completed", pending.operation, &pending.resource, None, contents, "Your decision was applied. The operation completed and was recorded."))
+}
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
-        .manage(SetupState::default())
-        .invoke_handler(tauri::generate_handler![
-            validate_policy,
-            validate_workspace
-        ])
-        .run(tauri::generate_context!())
-        .expect("error while running Haris desktop application");
+    tauri::Builder::default().setup(|app| {
+        let data_dir = app.path().app_data_dir()?;
+        std::fs::create_dir_all(&data_dir)?;
+        app.manage(SetupState { inner: Mutex::new(DesktopState::default()), audit_path: data_dir.join("audit.jsonl") });
+        Ok(())
+    })
+    .invoke_handler(tauri::generate_handler![validate_policy, validate_workspace, request_file_read, request_file_write, resolve_approval])
+    .run(tauri::generate_context!()).expect("error while running Haris desktop application");
 }
