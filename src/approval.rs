@@ -69,14 +69,21 @@ pub fn authorize(
 ) -> Result<(), ApprovalError> {
     let stdin = io::stdin();
     let stdout = io::stdout();
-    authorize_with_io(
-        policy,
-        operation,
-        resource,
-        session,
-        &mut stdin.lock(),
-        &mut stdout.lock(),
-    )
+    authorize_with_io(policy, operation, resource, session, &mut stdin.lock(), &mut stdout.lock())
+}
+
+pub fn command_resource(program: &str, arguments: &[String]) -> String {
+    if arguments.is_empty() { program.to_owned() } else { format!("{} {}", program, arguments.iter().map(|arg| format!("{:?}", arg)).collect::<Vec<_>>().join(" ")) }
+}
+
+pub fn authorize_command(policy: &Policy, program: &str, arguments: &[String], session: &mut ApprovalSession) -> Result<(), ApprovalError> {
+    let stdin = io::stdin(); let stdout = io::stdout();
+    authorize_command_with_io(policy, program, arguments, session, &mut stdin.lock(), &mut stdout.lock())
+}
+
+pub fn authorize_command_with_io<R: BufRead + ?Sized, W: Write + ?Sized>(policy: &Policy, program: &str, arguments: &[String], session: &mut ApprovalSession, input: &mut R, output: &mut W) -> Result<(), ApprovalError> {
+    let resource = command_resource(program, arguments);
+    authorize_decision_with_io(policy.decide_command(program, arguments), Operation::Command, &resource, session, input, output)
 }
 
 /// Authorize using caller-provided streams. MCP stdio servers use a separate
@@ -89,7 +96,11 @@ pub fn authorize_with_io<R: BufRead, W: Write>(
     input: &mut R,
     output: &mut W,
 ) -> Result<(), ApprovalError> {
-    match policy.decide(operation, resource) {
+    authorize_decision_with_io(policy.decide(operation, resource), operation, resource, session, input, output)
+}
+
+fn authorize_decision_with_io<R: BufRead + ?Sized, W: Write + ?Sized>(decision: Decision, operation: Operation, resource: &str, session: &mut ApprovalSession, input: &mut R, output: &mut W) -> Result<(), ApprovalError> {
+    match decision {
         Decision::Allow => Ok(()),
         Decision::Deny => Err(ApprovalError::Denied {
             operation,

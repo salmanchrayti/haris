@@ -13,7 +13,7 @@ use std::{
 };
 
 use crate::{
-    approval::{authorize, ApprovalSession},
+    approval::{authorize_command, command_resource, ApprovalSession},
     audit::AuditLog,
     policy::{Decision, Operation, Policy},
     redaction,
@@ -228,16 +228,16 @@ impl Workspace {
         sandboxed: bool,
         audit_log: Option<&Path>,
     ) -> Result<std::process::ExitStatus, GuardError> {
-        let decision = policy.decide(Operation::Command, program);
+        let decision = policy.decide_command(program, args);
         AuditLog::record(
             audit_log,
             "policy.decision",
-            &format!("operation=Command resource={program:?} decision={decision:?}"),
+            &format!("operation=Command resource={:?} decision={decision:?}", command_resource(program, args)),
         )
         .map_err(|error| {
             GuardError::Approval(format!("audit log unavailable; command denied: {error}"))
         })?;
-        if let Err(error) = authorize(policy, Operation::Command, program, approvals) {
+        if let Err(error) = authorize_command(policy, program, args, approvals) {
             let event = if decision == Decision::Ask {
                 "approval.denied"
             } else {
@@ -246,7 +246,7 @@ impl Workspace {
             AuditLog::record(
                 audit_log,
                 event,
-                &format!("operation=Command resource={program:?}"),
+                &format!("operation=Command resource={:?}", command_resource(program, args)),
             )
             .map_err(|audit_error| {
                 GuardError::Approval(format!("audit log unavailable: {audit_error}"))

@@ -13,7 +13,7 @@ use std::{
 use serde_yaml_ng::Value;
 
 use crate::{
-    approval::{authorize_with_io, ApprovalSession},
+    approval::{authorize_command_with_io, authorize_with_io, command_resource, ApprovalSession},
     audit::AuditLog,
     policy::{Decision, Operation, Policy},
     workspace::Workspace,
@@ -158,7 +158,7 @@ fn call_read(
     audit_log: Option<&Path>,
 ) -> Result<String, String> {
     let path = required_string(arguments, "path")?;
-    authorize_tool(policy, Operation::FileRead, &path, approvals, audit_log)?;
+    authorize_tool(policy, Operation::FileRead, &path, None, approvals, audit_log)?;
     workspace
         .read_file(Path::new(&path))
         .map_err(|error| error.to_string())
@@ -173,7 +173,7 @@ fn call_write(
 ) -> Result<String, String> {
     let path = required_string(arguments, "path")?;
     let contents = required_string(arguments, "contents")?;
-    authorize_tool(policy, Operation::FileWrite, &path, approvals, audit_log)?;
+    authorize_tool(policy, Operation::FileWrite, &path, None, approvals, audit_log)?;
     workspace
         .write_file(Path::new(&path), &contents)
         .map_err(|error| error.to_string())?;
@@ -202,7 +202,7 @@ fn call_command(
         })
         .collect::<Result<Vec<_>, _>>()?;
 
-    authorize_tool(policy, Operation::Command, &program, approvals, audit_log)?;
+    authorize_tool(policy, Operation::Command, &program, Some((&program, &args)), approvals, audit_log)?;
     AuditLog::record(
         audit_log,
         "command.started",
@@ -245,69 +245,30 @@ fn call_command(
 }
 
 fn authorize_tool(
-    policy: &Policy,
-    operation: Operation,
-    resource: &str,
-    approvals: &mut ApprovalSession,
+    policy: &Policy, operation: Operation, resource: &str,
+    command: Option<(&str, &[String])>, approvals: &mut ApprovalSession,
     audit_log: Option<&Path>,
 ) -> Result<(), String> {
-    let decision = policy.decide(operation, resource);
-    AuditLog::record(
-        audit_log,
-        "policy.decision",
-        &format!("operation={operation:?} resource={resource:?} decision={decision:?}"),
-    )
-    .map_err(|error| format!("audit log unavailable; operation denied: {error}"))?;
-    if decision == Decision::Ask && !approvals.is_remembered(operation, resource) {
-        let (input, output) = open_terminal().map_err(|error| {
-            format!("approval required but no controlling terminal is available; denied: {error}")
-        })?;
-        let mut input = BufReader::new(input);
-        let mut output = BufWriter::new(output);
-        authorize_with_io(
-            policy,
-            operation,
-            resource,
-            approvals,
-            &mut input,
-            &mut output,
-        )
+    let audit_resource = command.map(|(program, args)| command_resource(program, args)).unwrap_or_else(|| resource.to_owned());
+    let decision = command.map(|(program, args)| policy.decide_command(program, args)).unwrap_or_else(|| policy.decide(operation, resource));
+    AuditLog::record(audit_log, "policy.decision", &format!("operation={operation:?} resource={audit_resource:?} decision={decision:?}"))
+        .map_err(|error| format!("audit log unavailable; operation denied: {error}"))?;
+    let result = if decision == Decision::Ask && !approvals.is_remembered(operation, &audit_resource) {
+        let (input, output) = open_terminal().map_err(|error| format!("approval required but no controlling terminal is available; denied: {error}"))?;
+        let mut input = BufReader::new(input); let mut output = BufWriter::new(output);
+        match command { Some((program, args)) => authorize_command_with_io(policy, program, args, approvals, &mut input, &mut output), None => authorize_with_io(policy, operation, resource, approvals, &mut input, &mut output) }
     } else {
-        let mut no_input = io::Cursor::new(&b""[..]);
-        let mut no_output = io::sink();
-        authorize_with_io(
-            policy,
-            operation,
-            resource,
-            approvals,
-            &mut no_input,
-            &mut no_output,
-        )
-    }
-    .map_err(|error| {
-        let event = if decision == Decision::Ask {
-            "approval.denied"
-        } else {
-            "authorization.denied"
-        };
-        let _ = AuditLog::record(
-            audit_log,
-            event,
-            &format!("operation={operation:?} resource={resource:?}"),
-        );
+        let mut input = io::Cursor::new(&b""[..]); let mut output = io::sink();
+        match command { Some((program, args)) => authorize_command_with_io(policy, program, args, approvals, &mut input, &mut output), None => authorize_with_io(policy, operation, resource, approvals, &mut input, &mut output) }
+    };
+    result.map_err(|error| {
+        let event = if decision == Decision::Ask { "approval.denied" } else { "authorization.denied" };
+        let _ = AuditLog::record(audit_log, event, &format!("operation={operation:?} resource={audit_resource:?}"));
         error.to_string()
     })?;
-    let event = if decision == Decision::Ask {
-        "approval.granted"
-    } else {
-        "authorization.granted"
-    };
-    AuditLog::record(
-        audit_log,
-        event,
-        &format!("operation={operation:?} resource={resource:?}"),
-    )
-    .map_err(|error| format!("audit log unavailable after authorization: {error}"))
+    let event = if decision == Decision::Ask { "approval.granted" } else { "authorization.granted" };
+    AuditLog::record(audit_log, event, &format!("operation={operation:?} resource={audit_resource:?}"))
+        .map_err(|error| format!("audit log unavailable after authorization: {error}"))
 }
 
 #[cfg(unix)]

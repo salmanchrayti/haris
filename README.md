@@ -65,6 +65,7 @@ rules:
   - name: allow-git-status
     operation: command
     resource: git
+    arguments: [status]
     decision: allow
 ```
 
@@ -93,7 +94,7 @@ The policy resource must exactly match the path argument (for example, `src/main
 haris run --policy ./haris.yml --workspace ./project -- git status
 ```
 
-The policy resource is the executable name (here, `git`). Haris does not invoke a shell or interpret shell syntax. Arguments are passed directly to the executable. A policy decision of `allow` runs immediately; `ask` requests operator approval; `deny` blocks execution.
+The policy matches the executable and its complete argument vector. For `git status`, include `arguments: [status]`; omitting `arguments` matches only a zero-argument invocation. Haris does not invoke a shell or interpret shell syntax. A policy decision of `allow` runs immediately; `ask` requests operator approval; `deny` blocks execution.
 
 **Important limitation:** setting the child's working directory does not confine the child process to that directory. The child inherits the caller's operating-system privileges, environment, and ordinary access to host resources. Do not allow untrusted or arbitrary executables and do not treat this feature as OS sandboxing. Network rules are not enforced in this phase.
 
