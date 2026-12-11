@@ -77,10 +77,10 @@ The policy resource must exactly match the path argument (for example, `src/main
 ## Policy-gated command execution
 
 ```sh
-haris run --policy ./haris.yml --workspace ./project --snapshot-store ../haris-snapshots -- git status
+haris run --policy ./haris.yml --workspace ./project -- git status
 ```
 
-The policy resource is the executable name (here, `git`). Haris does not invoke a shell or interpret shell syntax. Arguments are passed directly to the executable. A policy decision of `allow` is required; `ask` and `deny` stop execution. Before each allowed `run`, Haris creates a snapshot automatically. By default, it uses a sibling `.haris-snapshots` directory; `--snapshot-store` overrides that location.
+The policy resource is the executable name (here, `git`). Haris does not invoke a shell or interpret shell syntax. Arguments are passed directly to the executable. A policy decision of `allow` is required; `ask` and `deny` stop execution.
 
 **Important limitation:** setting the child's working directory does not confine the child process to that directory. The child inherits the caller's operating-system privileges, environment, and ordinary access to host resources. Do not allow untrusted or arbitrary executables and do not treat this feature as OS sandboxing. Network rules are not enforced in this phase.
 
@@ -104,7 +104,7 @@ Verification detects modified records, reordered records, broken links, and remo
 
 ## Workspace snapshots and rollback
 
-A pre-run snapshot is created automatically for each allowed `haris run`. Keep the snapshot store outside the workspace so the snapshot does not capture itself. You can also create a named snapshot manually:
+Keep the snapshot store outside the workspace so the snapshot does not capture itself:
 
 ```sh
 haris snapshot create --workspace ./project --store ../haris-snapshots before-agent-run

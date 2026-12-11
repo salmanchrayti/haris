@@ -71,7 +71,9 @@ fn validate_session(session: &str) -> io::Result<()> {
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
     {
-        return Err(invalid("session ID must contain only ASCII letters, digits, '-' or '_'"));
+        return Err(invalid(
+            "session ID must contain only ASCII letters, digits, '-' or '_'",
+        ));
     }
     Ok(())
 }
@@ -113,7 +115,10 @@ fn manifest_path(root: &Path, relative: &str) -> io::Result<PathBuf> {
 }
 
 fn ensure_store_outside_workspace(store: &Path, workspace: &Path) -> io::Result<PathBuf> {
-    let parent = store.parent().filter(|path| !path.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    let parent = store
+        .parent()
+        .filter(|path| !path.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
     let parent = fs::canonicalize(parent)?;
     let name = store.file_name().ok_or_else(|| invalid("snapshot store must name a directory"))?;
     let candidate = parent.join(name);
@@ -121,7 +126,11 @@ fn ensure_store_outside_workspace(store: &Path, workspace: &Path) -> io::Result<
         return Err(invalid("snapshot store must be outside the workspace"));
     }
     fs::create_dir_all(&candidate)?;
-    fs::canonicalize(candidate)
+    let canonical = fs::canonicalize(candidate)?;
+    if canonical.starts_with(workspace) {
+        return Err(invalid("snapshot store resolves inside the workspace"));
+    }
+    Ok(canonical)
 }
 
 fn collect_and_copy(
@@ -295,7 +304,12 @@ fn read_and_verify(store: &Path, session: &str) -> io::Result<(Manifest, PathBuf
                     )));
                 }
             }
-            _ => return Err(invalid(format!("snapshot entry type mismatch: {}", entry.path))),
+            _ => {
+                return Err(invalid(format!(
+                    "snapshot entry type mismatch: {}",
+                    entry.path
+                )));
+            }
         }
     }
     Ok((manifest, data_root))
@@ -401,7 +415,10 @@ mod tests {
         fs::write(workspace.join("new.txt"), "new").unwrap();
         let result = rollback(&workspace, &store, "session-1").unwrap();
 
-        assert_eq!(fs::read_to_string(workspace.join("note.txt")).unwrap(), "before");
+        assert_eq!(
+            fs::read_to_string(workspace.join("note.txt")).unwrap(),
+            "before"
+        );
         assert!(!workspace.join("new.txt").exists());
         assert_eq!(result.files, 1);
         fs::remove_dir_all(parent).unwrap();
@@ -418,7 +435,10 @@ mod tests {
         fs::write(store.join("session-2/data/note.txt"), "tampered").unwrap();
 
         assert!(rollback(&workspace, &store, "session-2").is_err());
-        assert_eq!(fs::read_to_string(workspace.join("note.txt")).unwrap(), "original");
+        assert_eq!(
+            fs::read_to_string(workspace.join("note.txt")).unwrap(),
+            "original"
+        );
         fs::remove_dir_all(parent).unwrap();
     }
 

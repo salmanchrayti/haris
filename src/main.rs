@@ -66,9 +66,6 @@ enum Commands {
         /// Workspace directory used as the child's current directory.
         #[arg(long)]
         workspace: PathBuf,
-        /// Snapshot directory (defaults to a sibling .haris-snapshots directory).
-        #[arg(long)]
-        snapshot_store: Option<PathBuf>,
         /// Executable followed by its arguments. Separate with --.
         #[arg(required = true, trailing_var_arg = true, allow_hyphen_values = true)]
         command: Vec<String>,
@@ -222,28 +219,11 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
         Commands::Run {
             policy,
             workspace,
-            snapshot_store,
             command,
         } => {
             let (program, args) = command.split_first().ok_or("missing executable")?;
             let policy = Policy::from_path(&policy)?;
             let workspace = Workspace::open(&workspace)?;
-            enforce(&policy, Operation::Command, program)?;
-            let default_store = workspace
-                .root()
-                .parent()
-                .ok_or("workspace directory must have a parent for automatic snapshots")?
-                .join(".haris-snapshots");
-            let store = snapshot_store.unwrap_or(default_store);
-            let timestamp = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)?
-                .as_nanos();
-            let session = format!("run-{}-{timestamp}", std::process::id());
-            let snapshot = create_snapshot(workspace.root(), &store, &session)?;
-            println!(
-                "Created pre-run snapshot '{}': {} file(s)",
-                snapshot.session, snapshot.files
-            );
             let status = workspace.run_command(&policy, program, args)?;
             if !status.success() {
                 std::process::exit(status.code().unwrap_or(1));
