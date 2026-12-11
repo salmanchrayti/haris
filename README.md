@@ -4,7 +4,7 @@
 
 Haris is an open-source Rust tool designed to put an explicit, inspectable security boundary around AI coding agents. It aims to enforce configurable policies for file access, command execution, and network destinations; request human approval for sensitive actions; and maintain tamper-evident audit records.
 
-> **Development status:** Early development. Haris is not yet a security boundary and must not be relied on to protect sensitive systems. Features described as planned are not implemented until documented and tested as available.
+> **Development status:** Early development. Haris is not yet a security boundary and must not be relied on to protect sensitive systems. Phase 1 implements policy parsing, validation, and decision evaluation only. It does not mediate or restrict actual operations.
 
 ## Goals
 
@@ -19,12 +19,10 @@ Haris is an open-source Rust tool designed to put an explicit, inspectable secur
 
 ## Project status
 
-The repository is being built in small, reviewable phases. The initial scaffold establishes project governance and continuous integration. Policy enforcement and runtime protections are subsequent milestones.
-
 | Phase | Scope | Status |
 | --- | --- | --- |
-| 0 | Repository scaffold, governance, and CI | In progress |
-| 1 | YAML policy parser, validator, and `policy check` | Planned |
+| 0 | Repository scaffold, governance, and CI | Complete |
+| 1 | YAML policy parser, validator, and `policy check` | In review |
 | 2 | Guarded command runner and safe file access | Planned |
 | 3 | Hash-chained audit log and verification | Planned |
 | 4 | Session snapshots and rollback | Planned |
@@ -36,25 +34,40 @@ The repository is being built in small, reviewable phases. The initial scaffold 
 
 Until a feature is implemented and covered by tests, do not assume it exists or provides protection.
 
-## Intended command-line interface
+## Policy check
 
-The planned CLI is:
+A policy document uses version 1 and exact-match rules:
 
-```text
-haris init
-haris run
-haris mcp
-haris log
-haris log verify
-haris rollback <session>
-haris policy check
+```yaml
+version: 1
+rules:
+  - name: read-source
+    operation: file_read
+    resource: src/main.rs
+    decision: allow
+  - name: review-config-edits
+    operation: file_write
+    resource: config/settings.toml
+    decision: ask
+  - name: deny-shell
+    operation: command
+    resource: "sh -c"
+    decision: deny
 ```
 
-The interface may evolve during early development.
+Supported operations are `file_read`, `file_write`, `command`, and `network`. Supported decisions are `allow`, `ask`, and `deny`.
 
-## Quick start
+Validate a policy with:
 
-There is no installable or production-ready Haris release yet. For now, see the development instructions in [CONTRIBUTING.md](CONTRIBUTING.md) and the security limitations in [SECURITY.md](SECURITY.md).
+```sh
+cargo run -- policy check ./haris.yml
+```
+
+Rules match only when both operation and resource are exactly equal. Globs, regular expressions, inheritance, and implicit precedence are intentionally unsupported in this phase. Duplicate rule names and duplicate operation/resource targets are rejected. Unknown YAML fields and unsupported versions are rejected. A target with no matching rule evaluates to `deny`. An `ask` result is only a decision value; no approval interface exists yet.
+
+## Development
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for build, test, and contribution instructions. Review [SECURITY.md](SECURITY.md) for the current security limitations.
 
 ## Design principles
 
@@ -75,12 +88,7 @@ There is no installable or production-ready Haris release yet. For now, see the 
 
 ## License
 
-Haris is dual-licensed under either:
-
-- [Apache License, Version 2.0](LICENSE-APACHE), or
-- [MIT License](LICENSE-MIT),
-
-at your option.
+Haris is dual-licensed under either [Apache License, Version 2.0](LICENSE-APACHE) or [MIT License](LICENSE-MIT), at your option.
 
 ## AI-assisted development
 
