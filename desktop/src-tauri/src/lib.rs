@@ -175,7 +175,7 @@ fn resolve_approval(request_id: u64, decision: String, state: State<'_, SetupSta
     let human = match decision.as_str() { "allow_once" => ApprovalDecision::AllowOnce, "allow_remember" => ApprovalDecision::AllowAndRemember, "deny" => ApprovalDecision::Deny, _ => return Err("Unknown approval decision.".into()) };
     let mut inner = state.inner.lock().map_err(|_| "Application state unavailable; restart Haris.".to_owned())?;
     let pending = inner.pending.take().ok_or("There is no pending approval.")?;
-    if matches!(pending.action, PendingOperation::SnapshotRollback { .. }) && human != ApprovalDecision::AllowOnce {
+    if matches!(&pending.action, PendingOperation::SnapshotRollback { .. }) && human != ApprovalDecision::AllowOnce {
         inner.pending = Some(pending);
         return Err("Snapshot rollback requires a one-time confirmation; remembered approval is disabled.".into());
     }
