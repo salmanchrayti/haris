@@ -184,8 +184,8 @@ fn resolve_approval(request_id: u64, decision: String, state: State<'_, SetupSta
             return Ok(response("denied", pending.operation, &pending.resource, None, None, "Restore denied. The workspace was not changed."));
         }
         if human != ApprovalDecision::AllowOnce {
-            inner.pending = Some(pending);
-            return Err("Snapshot rollback requires a one-time confirmation; remembered approval is disabled.".into());
+            audit(&state.audit_path, "approval.denied", &format!("request_id={} operation=SnapshotRollback resource={:?} reason=one_time_confirmation_required", pending.id, pending.resource))?;
+            return Ok(response("denied", pending.operation, &pending.resource, None, None, "Restore was not performed. Snapshot rollback only accepts a one-time confirmation."));
         }
     }
     let policy = inner.policy.as_ref().ok_or("Policy is no longer available.")?;
