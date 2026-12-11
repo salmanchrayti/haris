@@ -20,7 +20,7 @@ pub enum GuardError {
     Symlink(PathBuf),
     OutsideWorkspace(PathBuf),
     NotRegularFile(PathBuf),
-    PolicyDenied { operation: Operation, resource: String, decision: Decision },
+    PolicyDenied {\n        operation: Operation,\n        resource: String,\n        decision: Decision,\n    },
 }
 
 impl std::fmt::Display for GuardError {
@@ -28,10 +28,10 @@ impl std::fmt::Display for GuardError {
         match self {
             Self::Io(error) => write!(f, "workspace I/O error: {error}"),
             Self::InvalidPath(path) => write!(f, "invalid workspace-relative path: {path}"),
-            Self::Symlink(path) => write!(f, "symbolic links are not allowed in workspace paths: {}", path.display()),
-            Self::OutsideWorkspace(path) => write!(f, "path escapes the workspace: {}", path.display()),
+            Self::Symlink(path) => write!(\n                f,\n                "symbolic links are not allowed in workspace paths: {}",\n                path.display()\n            ),
+            Self::OutsideWorkspace(path) => {\n                write!(f, "path escapes the workspace: {}", path.display())\n            }
             Self::NotRegularFile(path) => write!(f, "expected a regular file: {}", path.display()),
-            Self::PolicyDenied { operation, resource, decision } => {
+            Self::PolicyDenied {\n                operation,\n                resource,\n                decision,\n            } => {
                 write!(f, "policy decision for {operation:?} {resource:?} is {decision:?}; only allow is executable")
             }
         }
@@ -64,7 +64,7 @@ impl Workspace {
         &self.root
     }
 
-    fn checked_path(&self, relative: &Path, allow_missing_final: bool) -> Result<PathBuf, GuardError> {
+    fn checked_path(\n        &self,\n        relative: &Path,\n        allow_missing_final: bool,\n    ) -> Result<PathBuf, GuardError> {
         if relative.as_os_str().is_empty() || relative.is_absolute() {
             return Err(GuardError::InvalidPath(relative.display().to_string()));
         }
@@ -94,7 +94,7 @@ impl Workspace {
                         return Err(GuardError::NotRegularFile(candidate));
                     }
                 }
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound && is_final && allow_missing_final => {}
+                Err(error)\n                    if error.kind() == std::io::ErrorKind::NotFound\n                        && is_final\n                        && allow_missing_final => {}
                 Err(error) => return Err(GuardError::Io(error)),
             }
         }
@@ -141,7 +141,7 @@ impl Workspace {
         args: &[String],
     ) -> Result<std::process::ExitStatus, GuardError> {
         enforce(policy, Operation::Command, program)?;
-        Ok(Command::new(program).args(args).current_dir(&self.root).status()?)
+        Ok(Command::new(program)\n            .args(args)\n            .current_dir(&self.root)\n            .status()?)
     }
 }
 
@@ -160,10 +160,10 @@ pub fn enforce(policy: &Policy, operation: Operation, resource: &str) -> Result<
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{fs, time::{SystemTime, UNIX_EPOCH}};
+    use std::{\n        fs,\n        time::{SystemTime, UNIX_EPOCH},\n    };
 
     fn temp_workspace() -> PathBuf {
-        let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let nonce = SystemTime::now()\n            .duration_since(UNIX_EPOCH)\n            .unwrap()\n            .as_nanos();
         let path = std::env::temp_dir().join(format!("haris-workspace-{nonce}"));
         fs::create_dir_all(&path).unwrap();
         path
@@ -173,7 +173,7 @@ mod tests {
     fn reads_and_writes_files_inside_workspace() {
         let root = temp_workspace();
         let workspace = Workspace::open(&root).unwrap();
-        workspace.write_file(Path::new("notes.txt"), "safe").unwrap();
+        workspace\n            .write_file(Path::new("notes.txt"), "safe")\n            .unwrap();
         assert_eq!(workspace.read_file(Path::new("notes.txt")).unwrap(), "safe");
         fs::remove_dir_all(root).unwrap();
     }
@@ -197,11 +197,11 @@ mod tests {
         .unwrap();
         assert!(matches!(
             enforce(&policy, Operation::FileRead, "notes.txt"),
-            Err(GuardError::PolicyDenied { decision: Decision::Ask, .. })
+            Err(GuardError::PolicyDenied {\n                decision: Decision::Ask,\n                ..\n            })
         ));
         assert!(matches!(
             enforce(&policy, Operation::FileRead, "other.txt"),
-            Err(GuardError::PolicyDenied { decision: Decision::Deny, .. })
+            Err(GuardError::PolicyDenied {\n                decision: Decision::Deny,\n                ..\n            })
         ));
     }
 
