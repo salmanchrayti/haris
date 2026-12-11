@@ -1,8 +1,8 @@
 //! Append-only JSONL audit records linked by SHA-256 hashes.
 //!
 //! This detects edits, reordering, and removal from the middle of a chain.
-//! Without an externally retained checkpoint, truncation of a valid tail cannot
-//! be detected. Callers must serialize writers; this module is single-writer.
+//! A separately retained checkpoint also detects truncation before its recorded
+//! chain head. Callers must serialize writers; this module is single-writer.
 
 use std::{
     fs::{self, OpenOptions},
@@ -26,6 +26,14 @@ struct Record {
     details: String,
     previous_hash: String,
     hash: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Checkpoint {
+    version: u32,
+    records: u64,
+    final_hash: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -121,8 +129,23 @@ impl AuditLog {
 
     /// Verify record sequence, previous-hash links, and each SHA-256 digest.
     pub fn verify(path: &Path) -> Result<Verification, AuditError> {
+        Self::verify_inner(path, None)
+    }
+
+    fn verify_inner(
+        path: &Path,
+        checkpoint: Option<&Checkpoint>,
+    ) -> Result<Verification, AuditError> {
         let bytes = fs::read(path)?;
         if bytes.is_empty() {
+            if let Some(checkpoint) = checkpoint {
+                if checkpoint.records != 0 || checkpoint.final_hash != GENESIS_HASH {
+                    return Err(AuditError::InvalidLog {
+                        line: 0,
+                        reason: "checkpoint does not match the empty audit log".to_owned(),
+                    });
+                }
+            }
             return Ok(Verification {
                 records: 0,
                 final_hash: GENESIS_HASH.to_owned(),
@@ -175,14 +198,89 @@ impl AuditLog {
                     reason: "record hash does not match its contents".to_owned(),
                 });
             }
+            if let Some(checkpoint) = checkpoint {
+                if record.sequence == checkpoint.records && record.hash != checkpoint.final_hash {
+                    return Err(AuditError::InvalidLog {
+                        line: index + 1,
+                        reason: "record at the retained checkpoint does not match its digest".to_owned(),
+                    });
+                }
+            }
             previous_hash = record.hash;
             expected_sequence += 1;
         }
 
+        let records = expected_sequence - 1;
+        if let Some(checkpoint) = checkpoint {
+            if checkpoint.records > records {
+                return Err(AuditError::InvalidLog {
+                    line: 0,
+                    reason: format!(
+                        "audit log ends at record {records}, before checkpoint record {}",
+                        checkpoint.records
+                    ),
+                });
+            }
+            if checkpoint.records == 0 && checkpoint.final_hash != GENESIS_HASH {
+                return Err(AuditError::InvalidLog {
+                    line: 0,
+                    reason: "checkpoint genesis digest does not match".to_owned(),
+                });
+            }
+        }
         Ok(Verification {
-            records: expected_sequence - 1,
+            records,
             final_hash: previous_hash,
         })
+    }
+
+    /// Create a checkpoint using create_new so an existing checkpoint is never
+    /// silently overwritten. Store this file independently from the audit log.
+    pub fn create_checkpoint(log: &Path, output: &Path) -> Result<Verification, AuditError> {
+        if log == output {
+            return Err(AuditError::InvalidLog {
+                line: 0,
+                reason: "checkpoint must not overwrite the audit log".to_owned(),
+            });
+        }
+        let verified = Self::verify(log)?;
+        let contents = format!(
+            "{{\"version\":1,\"records\":{},\"final_hash\":\"{}\"}}\n",
+            verified.records, verified.final_hash
+        );
+        let mut file = OpenOptions::new().write(true).create_new(true).open(output)?;
+        file.write_all(contents.as_bytes())?;
+        file.sync_all()?;
+        Ok(verified)
+    }
+
+    /// Verify the chain contains the retained checkpoint at its recorded sequence.
+    /// Later valid records are accepted; truncation before the checkpoint is rejected.
+    pub fn verify_checkpoint(
+        log: &Path,
+        checkpoint_path: &Path,
+    ) -> Result<Verification, AuditError> {
+        let source = fs::read_to_string(checkpoint_path)?;
+        let checkpoint: Checkpoint =
+            serde_yaml_ng::from_str(&source).map_err(|error| AuditError::InvalidLog {
+                line: 0,
+                reason: format!("invalid checkpoint: {error}"),
+            })?;
+        if checkpoint.version != 1 {
+            return Err(AuditError::InvalidLog {
+                line: 0,
+                reason: format!("unsupported checkpoint version {}", checkpoint.version),
+            });
+        }
+        if checkpoint.final_hash.len() != 64
+            || !checkpoint.final_hash.bytes().all(|byte| byte.is_ascii_hexdigit())
+        {
+            return Err(AuditError::InvalidLog {
+                line: 0,
+                reason: "checkpoint final_hash must be a 64-character hexadecimal digest".to_owned(),
+            });
+        }
+        Self::verify_inner(log, Some(&checkpoint))
     }
 }
 
@@ -309,6 +407,41 @@ mod tests {
         assert!(stored.contains("[REDACTED]"));
         assert!(AuditLog::verify(&path).is_ok());
         fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn checkpoint_detects_valid_suffix_truncation() {
+        let path = temp_file();
+        let checkpoint = path.with_extension("checkpoint.json");
+        AuditLog::append(&path, "one", "first").unwrap();
+        AuditLog::append(&path, "two", "second").unwrap();
+        AuditLog::append(&path, "three", "third").unwrap();
+        AuditLog::create_checkpoint(&path, &checkpoint).unwrap();
+        AuditLog::append(&path, "four", "fourth").unwrap();
+
+        let full = AuditLog::verify_checkpoint(&path, &checkpoint).unwrap();
+        assert_eq!(full.records, 4);
+
+        let source = fs::read_to_string(&path).unwrap();
+        let mut lines: Vec<_> = source.lines().collect();
+        lines.truncate(2);
+        fs::write(&path, format!("{}\n", lines.join("\n"))).unwrap();
+        assert!(AuditLog::verify(&path).is_ok());
+        assert!(AuditLog::verify_checkpoint(&path, &checkpoint).is_err());
+
+        fs::remove_file(path).unwrap();
+        fs::remove_file(checkpoint).unwrap();
+    }
+
+    #[test]
+    fn checkpoint_creation_never_overwrites_existing_file() {
+        let path = temp_file();
+        let checkpoint = path.with_extension("checkpoint.json");
+        AuditLog::append(&path, "one", "first").unwrap();
+        AuditLog::create_checkpoint(&path, &checkpoint).unwrap();
+        assert!(AuditLog::create_checkpoint(&path, &checkpoint).is_err());
+        fs::remove_file(path).unwrap();
+        fs::remove_file(checkpoint).unwrap();
     }
 
     #[test]

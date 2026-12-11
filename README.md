@@ -4,7 +4,7 @@
 
 Haris is an open-source Rust tool designed to put an explicit, inspectable security boundary around AI coding agents. It aims to enforce configurable policies for file access, command execution, and network destinations; request human approval for sensitive actions; and maintain tamper-evident audit records.
 
-> **Development status:** Early development. Phase 1 validates policies; Phase 2 adds policy-gated file operations and command launching; Phase 3 adds an append-only JSONL audit log with a SHA-256 hash chain; Phase 4 adds verified workspace snapshots and rollback; Phase 5 adds best-effort secret redaction for text returned by file reads, command output, and audit-log details; Phase 6 adds an interactive approval prompt for policy rules marked `ask`; Phase 7 adds an MCP proxy; Phase 8 adds opt-in Linux command sandboxing through Bubblewrap. Without `--sandbox`, child processes still inherit the user's operating-system privileges and may access resources outside the workspace. Path checks can race with concurrent workspace changes. Do not rely on Haris alone to protect sensitive systems.
+> **Development status:** Early development. Phases 1–9 provide policy validation, guarded file/command operations, hash-chained audit logs, snapshots and rollback, best-effort secret redaction, human approval, an MCP proxy, optional Linux Bubblewrap sandboxing, and tagged release automation. Phase 10 adds independently retained audit checkpoints. Without `--sandbox`, child processes still inherit the user's operating-system privileges and may access resources outside the workspace. Path checks can race with concurrent workspace changes. Do not rely on Haris alone to protect sensitive systems.
 
 ## Goals
 
@@ -30,7 +30,8 @@ Haris is an open-source Rust tool designed to put an explicit, inspectable secur
 | 6 | Human approval terminal UI | Implemented; CI validation pending |
 | 7 | MCP proxy mode with guarded read, write, and command tools | Implemented |
 | 8 | Optional OS-level sandboxing | Implemented (Linux/Bubblewrap adapter) |
-| 9 | Release engineering | In review |
+| 9 | Release engineering | Implemented |
+| 10 | Independently retained audit checkpoints | In review |
 
 Until a feature is implemented and covered by tests, do not assume it exists or provides protection.
 
@@ -113,7 +114,16 @@ Verify the complete chain:
 haris log verify ./haris-audit.jsonl
 ```
 
-Verification detects modified records, reordered records, broken links, and removed records from the middle of a chain. A missing final newline is treated as an incomplete record. **A valid suffix truncation cannot be detected without an independently retained checkpoint** (for example, periodically publishing the chain head to a trusted external system). The current implementation assumes a single writer; concurrent appends must be serialized. The log is not protected against a privileged attacker who can rewrite the file and recompute the entire chain. Do not put secrets in event details even though Phase 5 applies best-effort redaction; unknown or transformed secrets may still pass through.
+A hash chain alone cannot detect removal of a valid suffix. Create a checkpoint and retain it independently (for example, in a separate account or immutable storage):
+
+```sh
+haris log checkpoint ./haris-audit.jsonl --output ./audit-head.checkpoint.json
+haris log verify ./haris-audit.jsonl --checkpoint ./audit-head.checkpoint.json
+```
+
+Checkpoint creation refuses to overwrite an existing file. Create a new checkpoint after later appends and preserve earlier checkpoints as needed. A checkpoint stored beside the log under the same attacker-controlled permissions does not protect against an attacker who can replace both files.
+
+Verification detects modified records, reordered records, broken links, and removed records from the middle of a chain. A missing final newline is treated as an incomplete record. **A valid suffix truncation cannot be detected without an independently retained checkpoint.** Use `haris log checkpoint` and retain the resulting file separately from the log. The current implementation assumes a single writer; concurrent appends must be serialized. The log is not protected against a privileged attacker who can rewrite the file and recompute the entire chain. Do not put secrets in event details even though Phase 5 applies best-effort redaction; unknown or transformed secrets may still pass through.
 
 ## Secret redaction
 
