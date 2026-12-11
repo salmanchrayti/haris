@@ -4,6 +4,7 @@ use tauri::{Manager, State};
 
 const MAX_WRITE_BYTES: usize = 1024 * 1024;
 const MAX_PATH_BYTES: usize = 4096;
+const MAX_AUDIT_BYTES: u64 = 2 * 1024 * 1024;
 
 #[derive(Default)]
 struct DesktopState { policy: Option<Policy>, workspace: Option<Workspace>, approvals: ApprovalSession, pending: Option<PendingAction>, next_request_id: u64 }
@@ -16,6 +17,8 @@ struct PendingAction { id: u64, operation: Operation, resource: String, relative
 struct PolicySummary { path: String, version: u32, rules: usize, allow: usize, ask: usize, deny: usize }
 #[derive(serde::Serialize)]
 struct WorkspaceSummary { path: String }
+#[derive(serde::Serialize)]
+struct AuditSummary { records: u64, final_hash: String, contents: String }
 #[derive(serde::Serialize)]
 struct ActionResponse { status: String, operation: String, resource: String, pending_id: Option<u64>, contents: Option<String>, message: String }
 
@@ -87,6 +90,18 @@ fn validate_workspace(path: String, state: State<'_, SetupState>) -> Result<Work
     inner.workspace = Some(workspace); Ok(summary)
 }
 #[tauri::command]
+fn verify_audit(state: State<'_, SetupState>) -> Result<AuditSummary, String> {
+    let _inner = state.inner.lock().map_err(|_| "Application state unavailable; restart Haris.".to_owned())?;
+    let metadata = std::fs::metadata(&state.audit_path).map_err(|e| format!("Cannot access audit log: {e}"))?;
+    if metadata.len() > MAX_AUDIT_BYTES {
+        return Err("Audit log exceeds the 2 MiB viewer limit. The full file remains on disk.".into());
+    }
+    let verification = AuditLog::verify(&state.audit_path).map_err(|e| format!("Audit integrity verification failed: {e}"))?;
+    let contents = std::fs::read_to_string(&state.audit_path).map_err(|e| format!("Cannot read verified audit log: {e}"))?;
+    Ok(AuditSummary { records: verification.records, final_hash: verification.final_hash, contents })
+}
+
+#[tauri::command]
 fn request_file_read(path: String, state: State<'_, SetupState>) -> Result<ActionResponse, String> {
     if path.len() > MAX_PATH_BYTES { return Err("The file path is too long.".into()); }
     let mut inner = state.inner.lock().map_err(|_| "Application state unavailable; restart Haris.".to_owned())?;
@@ -123,6 +138,6 @@ pub fn run() {
         app.manage(SetupState { inner: Mutex::new(DesktopState::default()), audit_path: data_dir.join("audit.jsonl") });
         Ok(())
     })
-    .invoke_handler(tauri::generate_handler![validate_policy, validate_workspace, request_file_read, request_file_write, resolve_approval])
+    .invoke_handler(tauri::generate_handler![validate_policy, validate_workspace, request_file_read, request_file_write, resolve_approval, verify_audit])
     .run(tauri::generate_context!()).expect("error while running Haris desktop application");
 }
