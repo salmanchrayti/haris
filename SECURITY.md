@@ -2,7 +2,14 @@
 
 ## Current security status
 
-Haris is in early development. The current repository scaffold does **not** enforce policy, sandbox processes, protect files, redact secrets, or provide a tamper-evident audit log. Do not use this version as a security boundary or to protect sensitive data.
+Haris is in early development. Phase 1 validates policies; Phase 2 adds policy-gated file operations and command launching. These controls are not a complete security boundary:
+
+- File access rejects absolute paths, parent traversal, and symlink components, but standard path checks cannot eliminate time-of-check/time-of-use races against another process concurrently modifying the workspace.
+- Child processes run with the caller's operating-system privileges. Their working directory is set to the workspace, but they are not sandboxed and can access other host resources permitted to the caller.
+- Network policy decisions are not enforced.
+- Human approval, audit logging, snapshots, secret redaction, MCP proxying, and OS-level sandboxing are not implemented yet.
+
+Do not use Haris alone to protect sensitive systems or run untrusted executables.
 
 ## Reporting a vulnerability
 
