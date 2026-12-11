@@ -217,7 +217,9 @@ fn call_command(
                 "command.failed",
                 &format!("program={program:?} error={error}"),
             )
-            .map_err(|audit_error| format!("command failed and audit logging failed: {audit_error}"))?;
+            .map_err(|audit_error| {
+                format!("command failed and audit logging failed: {audit_error}")
+            })?;
             return Err(error.to_string());
         }
     };
@@ -251,9 +253,7 @@ fn authorize_tool(
         &format!("operation={operation:?} resource={resource:?} decision={decision:?}"),
     )
     .map_err(|error| format!("audit log unavailable; operation denied: {error}"))?;
-    if decision == Decision::Ask
-        && !approvals.is_remembered(operation, resource)
-    {
+    if decision == Decision::Ask && !approvals.is_remembered(operation, resource) {
         let (input, output) = open_terminal().map_err(|error| {
             format!("approval required but no controlling terminal is available; denied: {error}")
         })?;
