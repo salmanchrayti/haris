@@ -125,7 +125,7 @@ mod tests {
 
     #[test]
     fn io_errors_convert_to_approval_errors() {
-        let error = io::Error::new(io::ErrorKind::Other, "terminal output failed");
+        let error = io::Error::other("terminal output failed");
         let approval_error = ApprovalError::from(error);
         assert!(matches!(approval_error, ApprovalError::Io(_)));
     }
