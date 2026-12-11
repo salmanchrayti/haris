@@ -166,8 +166,8 @@ fn redact_provider_tokens(line: &str) -> String {
 pub fn redact(input: &str) -> String {
     let mut output = String::with_capacity(input.len());
     let mut in_private_key = false;
-    for (index, line) in input.split_inclusive('\n').enumerate() {
-        let trimmed = line.trim_end_matches(['\r', '\n']);
+    for line in input.split_inclusive('\n') {
+        let trimmed = line.trim_end_matches(&['\r', '\n'][..]);
         if trimmed.contains("-----BEGIN ") && trimmed.contains("PRIVATE KEY-----") {
             in_private_key = true;
             output.push_str("[REDACTED PRIVATE KEY]");
