@@ -6,11 +6,20 @@ use serde::Deserialize;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum Operation { FileRead, FileWrite, Command, Network }
+pub enum Operation {
+    FileRead,
+    FileWrite,
+    Command,
+    Network,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum Decision { Allow, Ask, Deny }
+pub enum Decision {
+    Allow,
+    Ask,
+    Deny,
+}
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -50,10 +59,16 @@ impl Policy {
         for (index, rule) in self.rules.iter().enumerate() {
             let label = format!("rules[{index}]");
             if rule.name.trim().is_empty() {
-                return Err(PolicyError::EmptyField { rule: label.clone(), field: "name" });
+                return Err(PolicyError::EmptyField {
+                    rule: label.clone(),
+                    field: "name",
+                });
             }
             if rule.resource.trim().is_empty() {
-                return Err(PolicyError::EmptyField { rule: label, field: "resource" });
+                return Err(PolicyError::EmptyField {
+                    rule: label,
+                    field: "resource",
+                });
             }
             if !names.insert(rule.name.as_str()) {
                 return Err(PolicyError::DuplicateName(rule.name.clone()));
@@ -69,7 +84,8 @@ impl Policy {
     }
 
     pub fn decide(&self, operation: Operation, resource: &str) -> Decision {
-        self.rules.iter()
+        self.rules
+            .iter()
             .find(|rule| rule.operation == operation && rule.resource == resource)
             .map(|rule| rule.decision)
             .unwrap_or(Decision::Deny)
@@ -81,9 +97,15 @@ pub enum PolicyError {
     Io(std::io::Error),
     InvalidYaml(String),
     UnsupportedVersion(u32),
-    EmptyField { rule: String, field: &'static str },
+    EmptyField {
+        rule: String,
+        field: &'static str,
+    },
     DuplicateName(String),
-    DuplicateTarget { operation: Operation, resource: String },
+    DuplicateTarget {
+        operation: Operation,
+        resource: String,
+    },
 }
 
 impl std::fmt::Display for PolicyError {
@@ -91,19 +113,28 @@ impl std::fmt::Display for PolicyError {
         match self {
             Self::Io(error) => write!(f, "could not read policy: {error}"),
             Self::InvalidYaml(error) => write!(f, "invalid policy YAML: {error}"),
-            Self::UnsupportedVersion(version) => write!(f, "unsupported policy version {version}; expected 1"),
+            Self::UnsupportedVersion(version) => {
+                write!(f, "unsupported policy version {version}; expected 1")
+            }
             Self::EmptyField { rule, field } => write!(f, "{rule} has an empty {field}"),
             Self::DuplicateName(name) => write!(f, "duplicate rule name {name:?}"),
-            Self::DuplicateTarget { operation, resource } =>
-                write!(f, "duplicate rule target ({operation:?}, {resource:?}); overlapping rules are not allowed"),
+            Self::DuplicateTarget {
+                operation,
+                resource,
+            } => write!(
+                f,
+                "duplicate rule target ({operation:?}, {resource:?}); overlapping rules are not allowed"
+            ),
         }
     }
 }
+
 impl std::error::Error for PolicyError {}
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
     const VALID: &str = r#"
 version: 1
 rules:
@@ -125,15 +156,27 @@ rules:
     fn parses_and_evaluates_all_decisions() {
         let policy = Policy::parse(VALID).unwrap();
         assert_eq!(policy.rules.len(), 3);
-        assert_eq!(policy.decide(Operation::FileRead, "src/main.rs"), Decision::Allow);
-        assert_eq!(policy.decide(Operation::FileWrite, "config/settings.toml"), Decision::Ask);
-        assert_eq!(policy.decide(Operation::Command, "sh -c"), Decision::Deny);
+        assert_eq!(
+            policy.decide(Operation::FileRead, "src/main.rs"),
+            Decision::Allow
+        );
+        assert_eq!(
+            policy.decide(Operation::FileWrite, "config/settings.toml"),
+            Decision::Ask
+        );
+        assert_eq!(
+            policy.decide(Operation::Command, "sh -c"),
+            Decision::Deny
+        );
     }
 
     #[test]
     fn unmatched_resource_defaults_to_deny() {
         let policy = Policy::parse(VALID).unwrap();
-        assert_eq!(policy.decide(Operation::FileRead, "src/secret.rs"), Decision::Deny);
+        assert_eq!(
+            policy.decide(Operation::FileRead, "src/secret.rs"),
+            Decision::Deny
+        );
     }
 
     #[test]
@@ -152,7 +195,10 @@ rules:
 
     #[test]
     fn rejects_unsupported_version_and_missing_fields() {
-        assert!(matches!(Policy::parse("version: 2\nrules: []"), Err(PolicyError::UnsupportedVersion(2))));
+        assert!(matches!(
+            Policy::parse("version: 2\nrules: []"),
+            Err(PolicyError::UnsupportedVersion(2))
+        ));
         assert!(Policy::parse("version: 1\nrules:\n  - name: incomplete").is_err());
     }
 
@@ -160,8 +206,14 @@ rules:
     fn rejects_duplicate_names_and_duplicate_targets() {
         let duplicate_name = "version: 1\nrules:\n  - name: same\n    operation: command\n    resource: ls\n    decision: allow\n  - name: same\n    operation: file_read\n    resource: a\n    decision: deny\n";
         let duplicate_target = "version: 1\nrules:\n  - name: one\n    operation: command\n    resource: ls\n    decision: allow\n  - name: two\n    operation: command\n    resource: ls\n    decision: deny\n";
-        assert!(matches!(Policy::parse(duplicate_name), Err(PolicyError::DuplicateName(_))));
-        assert!(matches!(Policy::parse(duplicate_target), Err(PolicyError::DuplicateTarget { .. })));
+        assert!(matches!(
+            Policy::parse(duplicate_name),
+            Err(PolicyError::DuplicateName(_))
+        ));
+        assert!(matches!(
+            Policy::parse(duplicate_target),
+            Err(PolicyError::DuplicateTarget { .. })
+        ));
     }
 
     #[test]
