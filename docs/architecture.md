@@ -43,7 +43,7 @@ Secret redaction and audit recording
 
 Each JSONL record contains `sequence`, `timestamp`, `event`, `details`, `previous_hash`, and `hash`. The hash is SHA-256 over a deterministic JSON encoding of the first five fields in that fixed order. The first record points to a 64-character all-zero genesis value. Later records point to the immediately preceding record's hash.
 
-The implementation currently assumes a single writer. Concurrent appenders must be externally serialized. A hash chain detects modification and broken interior links, but cannot detect deletion of a valid suffix unless a chain-head checkpoint is retained outside the log. It is not an authenticated signature and does not stop an attacker with write access from recomputing the chain.
+The implementation currently assumes a single writer. Concurrent appenders must be externally serialized. A hash chain detects modification and broken interior links, but cannot detect deletion of a valid suffix unless a chain-head checkpoint is retained independently. `haris log checkpoint` creates a non-overwriting checkpoint; `haris log verify --checkpoint` compares the verified record count and final digest against it. A checkpoint stored under the same attacker-controlled permissions as the log does not provide independent protection. The chain and checkpoint are not authenticated signatures and do not stop an attacker who can replace both.
 
 ## Recovery snapshots
 

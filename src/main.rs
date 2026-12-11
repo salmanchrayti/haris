@@ -115,8 +115,19 @@ enum LogCommands {
         #[arg(long)]
         details: String,
     },
-    /// Verify the audit log hash chain.
-    Verify { log: PathBuf },
+    /// Verify the audit log hash chain, optionally against a retained checkpoint.
+    Verify {
+        log: PathBuf,
+        #[arg(long)]
+        checkpoint: Option<PathBuf>,
+    },
+    /// Create a non-overwriting checkpoint for the current audit-log head.
+    Checkpoint {
+        log: PathBuf,
+        /// Store this file separately from the audit log.
+        #[arg(long)]
+        output: PathBuf,
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -180,10 +191,21 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
                     result.records, result.final_hash
                 );
             }
-            LogCommands::Verify { log } => {
-                let result = AuditLog::verify(&log)?;
+            LogCommands::Verify { log, checkpoint } => {
+                let result = if let Some(checkpoint) = checkpoint {
+                    AuditLog::verify_checkpoint(&log, &checkpoint)?
+                } else {
+                    AuditLog::verify(&log)?
+                };
                 println!(
                     "Audit log is valid: {} record(s). Chain head: {}",
+                    result.records, result.final_hash
+                );
+            }
+            LogCommands::Checkpoint { log, output } => {
+                let result = AuditLog::create_checkpoint(&log, &output)?;
+                println!(
+                    "Checkpoint created for {} record(s). Chain head: {}. Store the checkpoint independently.",
                     result.records, result.final_hash
                 );
             }
