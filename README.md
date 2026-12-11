@@ -152,14 +152,16 @@ Command output is captured and emitted after the child exits so secrets split ac
 Keep the snapshot store outside the workspace so the snapshot does not capture itself:
 
 ```sh
-haris snapshot create --workspace ./project --store ../haris-snapshots before-agent-run
+haris snapshot create --policy ./haris-policy.yaml --workspace ./project --store ../haris-snapshots before-agent-run
 ```
 
 Restore that session:
 
 ```sh
-haris rollback --workspace ./project --store ../haris-snapshots before-agent-run
+haris rollback --policy ./haris-policy.yaml --workspace ./project --store ../haris-snapshots before-agent-run
 ```
+
+Both commands require an explicit policy. `snapshot_create` matches the canonical workspace path; `snapshot_rollback` matches `<canonical-workspace-path>::<session-id>`. Use `ask` when a human decision should be required, or `allow` for a policy-authorized CLI operation. Unmatched resources are denied.
 
 Snapshot creation rejects symbolic links and special filesystem entries rather than silently following or omitting them. It records regular-file SHA-256 hashes and a manifest. Rollback validates the complete snapshot before changing the live workspace, stages the replacement beside the workspace, then renames the old workspace aside before installing the staged copy. If installation fails, it attempts to restore the original directory. The snapshot store may be on another filesystem because files are copied; rollback staging and backup directories are created beside the workspace so the directory renames stay on the workspace filesystem. A process crash or power loss during the directory swap can still require manual recovery; rollback is not a filesystem transaction. Snapshot manifests are not signed, and an attacker able to modify both data and manifest can recompute hashes. File metadata such as ownership, ACLs, extended attributes, and timestamps is not preserved. Do not treat snapshots as a substitute for independent backups or version control.
 
