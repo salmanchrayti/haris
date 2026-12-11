@@ -30,9 +30,20 @@ impl ApprovalSession {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ApprovalDecision {
+    AllowOnce,
+    AllowAndRemember,
+    Deny,
+}
+
 #[derive(Debug)]
 pub enum ApprovalError {
     Io(io::Error),
+    ApprovalRequired {
+        operation: Operation,
+        resource: String,
+    },
     Denied {
         operation: Operation,
         resource: String,
@@ -49,6 +60,10 @@ impl std::fmt::Display for ApprovalError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Io(error) => write!(f, "approval input failed: {error}"),
+            Self::ApprovalRequired { operation, resource } => write!(
+                f,
+                "explicit human approval is required for {operation:?} {resource:?}"
+            ),
             Self::Denied {
                 operation,
                 resource,
@@ -77,6 +92,44 @@ pub fn authorize(
         &mut stdin.lock(),
         &mut stdout.lock(),
     )
+}
+
+/// Apply an explicit decision supplied by a trusted frontend.
+///
+/// This API never treats a missing decision as consent. The policy is
+/// evaluated again at the time of the call, and a policy-level deny cannot be
+/// overridden by a human approval. Remembered decisions remain scoped to the
+/// exact operation/resource pair and current process session.
+pub fn authorize_with_decision(
+    policy: &Policy,
+    operation: Operation,
+    resource: &str,
+    session: &mut ApprovalSession,
+    approval: Option<ApprovalDecision>,
+) -> Result<(), ApprovalError> {
+    match policy.decide(operation, resource) {
+        Decision::Allow => Ok(()),
+        Decision::Deny => Err(ApprovalError::Denied {
+            operation,
+            resource: resource.to_owned(),
+        }),
+        Decision::Ask if session.contains(operation, resource) => Ok(()),
+        Decision::Ask => match approval {
+            Some(ApprovalDecision::AllowOnce) => Ok(()),
+            Some(ApprovalDecision::AllowAndRemember) => {
+                session.remember(operation, resource);
+                Ok(())
+            }
+            Some(ApprovalDecision::Deny) => Err(ApprovalError::Denied {
+                operation,
+                resource: resource.to_owned(),
+            }),
+            None => Err(ApprovalError::ApprovalRequired {
+                operation,
+                resource: resource.to_owned(),
+            }),
+        },
+    }
 }
 
 pub fn command_resource(program: &str, arguments: &[String]) -> String {
@@ -264,6 +317,51 @@ mod tests {
         assert!(authorize(&policy, Operation::Command, "git", &mut session).is_ok());
         assert!(!session.contains(Operation::Command, "cargo"));
         assert!(!session.contains(Operation::FileRead, "git"));
+    }
+
+    #[test]
+    fn explicit_api_fails_closed_without_a_human_decision() {
+        let policy = ask_policy();
+        let result = authorize_with_decision(
+            &policy,
+            Operation::Command,
+            "git",
+            &mut ApprovalSession::default(),
+            None,
+        );
+        assert!(matches!(result, Err(ApprovalError::ApprovalRequired { .. })));
+    }
+
+    #[test]
+    fn explicit_api_accepts_one_time_approval_and_scopes_remembering() {
+        let policy = ask_policy();
+        let mut session = ApprovalSession::default();
+        assert!(authorize_with_decision(
+            &policy, Operation::Command, "git", &mut session,
+            Some(ApprovalDecision::AllowOnce),
+        ).is_ok());
+        assert!(!session.is_remembered(Operation::Command, "git"));
+        assert!(authorize_with_decision(
+            &policy, Operation::Command, "git", &mut session,
+            Some(ApprovalDecision::AllowAndRemember),
+        ).is_ok());
+        assert!(session.is_remembered(Operation::Command, "git"));
+        assert!(!session.is_remembered(Operation::Command, "cargo"));
+    }
+
+    #[test]
+    fn explicit_human_approval_cannot_override_policy_deny() {
+        let policy = Policy::parse(
+            "version: 1\\nrules:\\n  - name: deny-command\\n    operation: command\\n    resource: git\\n    decision: deny\\n",
+        ).unwrap();
+        let result = authorize_with_decision(
+            &policy,
+            Operation::Command,
+            "git",
+            &mut ApprovalSession::default(),
+            Some(ApprovalDecision::AllowOnce),
+        );
+        assert!(matches!(result, Err(ApprovalError::Denied { .. })));
     }
 
     #[test]
