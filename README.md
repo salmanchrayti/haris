@@ -15,7 +15,7 @@
 
 Haris is an open-source Rust project created and developed by Salman Chrayti. It is designed to put an explicit, inspectable security boundary around AI coding agents. It aims to enforce configurable policies for file access, command execution, and network destinations; request human approval for sensitive actions; and maintain tamper-evident audit records.
 
-> **Development status:** The first public release, `v0.1.0`, includes the implemented work from Phases 0–12. This includes policy validation, guarded file and command operations, hash-chained audit logs, snapshots and rollback, best-effort secret redaction, human approval, an MCP proxy, optional Linux Bubblewrap sandboxing, release engineering, independently retained audit checkpoints, opt-in automatic audit integration, and fine-grained command policies that match the executable and complete argument vector. Important limitations remain: without `--sandbox`, child processes inherit the Haris process's operating-system privileges; path checks can race with concurrent workspace changes; automatic auditing is opt-in; and the audit log requires serialized writers. Do not rely on Haris alone to protect sensitive systems.
+> **Development status:** The first public release, `v0.1.0`, provides the Haris security engine and CLI. The desktop application is under active development. Implemented controls include policy validation, guarded file access, command mediation, audit records, snapshots and rollback, secret redaction, human approval, MCP integration, and optional Linux sandboxing. Important limitations remain: without `--sandbox`, child processes inherit the Haris process's operating-system privileges; path checks can race with concurrent workspace changes; automatic auditing is opt-in; and the audit log requires serialized writers. Do not rely on Haris alone to protect sensitive systems.
 
 ## 🎯 Goals
 
@@ -30,23 +30,18 @@ Haris is an open-source Rust project created and developed by Salman Chrayti. It
 
 ## 📊 Project status
 
-| Phase | Scope | Status |
-| --- | --- | --- |
-| 0 | Repository scaffold, governance, and CI | Complete |
-| 1 | YAML policy parser, validator, and `policy check` | Implemented on `main` |
-| 2 | Guarded command runner and safe file access | Implemented on `main` |
-| 3 | SHA-256 hash-chained JSONL audit log and verification | Implemented on `main` |
-| 4 | Session snapshots and rollback | Complete on `main` |
-| 5 | Secret detection and redaction | Complete on `main` |
-| 6 | Human approval terminal UI | Implemented on `main` |
-| 7 | MCP proxy mode with guarded read, write, and command tools | Implemented on `main` |
-| 8 | Optional OS-level sandboxing | Implemented on `main` (Linux/Bubblewrap adapter) |
-| 9 | Release engineering | Implemented on `main` |
-| 10 | Independently retained audit checkpoints | Implemented on `main` |
-| 11 | Automatic audit integration | Implemented on `main` |
-| 12 | Fine-grained command policies | Implemented on `main` |
+The following capabilities are implemented in the public CLI release:
 
-Phases 0–12 are implemented on `main` and included in the `v0.1.0` release. Do not assume a feature provides protection beyond its documented and tested scope.
+- YAML policy validation and default-deny authorization.
+- Guarded file access and command execution.
+- SHA-256 hash-chained audit logs and independent checkpoints.
+- Workspace snapshots and rollback.
+- Best-effort secret redaction.
+- Human approval for sensitive operations.
+- MCP proxy integration.
+- Optional Linux Bubblewrap sandboxing.
+
+The desktop application is being developed on top of the same Rust security engine. Do not assume a feature provides protection beyond its documented and tested scope.
 
 ## 📜 Policy format
 
@@ -99,7 +94,7 @@ The policy matches the executable and its complete argument vector. For `git sta
 
 **Important limitation:** setting the child's working directory does not confine the child process to that directory. The child inherits the caller's operating-system privileges, environment, and ordinary access to host resources. Do not allow untrusted or arbitrary executables and do not treat this feature as OS sandboxing. Network rules are not enforced in this phase.
 
-## 🧱 Optional OS-level sandboxing (Phase 8)
+## 🧱 Optional OS-level sandboxing
 
 Command execution can be explicitly isolated on Linux with Bubblewrap. Install `bwrap`, then use `--sandbox`:
 
@@ -181,7 +176,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for build, test, and contribution instruc
 ## 📚 Documentation
 
 - [Architecture overview](docs/architecture.md)
-- [Automatic audit integration (Phase 11)](docs/automatic-audit.md)
+- [Automatic audit integration](docs/automatic-audit.md)
 - [MCP proxy setup and security boundaries](docs/mcp.md)
 - [OS-level sandboxing and platform support](docs/sandboxing.md)
 - [Release procedure and published artifacts](docs/releasing.md)
