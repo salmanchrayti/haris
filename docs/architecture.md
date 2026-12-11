@@ -2,11 +2,11 @@
 
 This document describes the intended architecture and distinguishes implemented components from future design targets.
 
-## Current implementation (Phases 1–7)
+## Current implementation (Phases 1–8)
 
 The policy module parses and validates versioned YAML documents, rejects unknown fields and invalid enum values, checks semantic constraints, and evaluates exact-match rules. A missing match returns `deny`.
 
-The workspace module adds policy-gated file reads/writes and command launching. File paths must be workspace-relative; parent traversal, absolute paths, and symlink components are rejected. Commands are launched directly without shell parsing and require an exact `command` rule for the executable name.
+The workspace module adds policy-gated file reads/writes and command launching. File paths must be workspace-relative; parent traversal, absolute paths, and symlink components are rejected. Commands are launched directly without shell parsing and require an exact `command` rule for the executable name. When explicitly requested, Linux command execution can be wrapped by Bubblewrap; this is opt-in and fails closed when the adapter cannot be used.
 
 The audit module appends JSONL records linked by SHA-256 hashes. Verification checks record sequence numbers, previous-hash links, and the digest of each record. The chain starts from a fixed all-zero genesis hash.
 
@@ -66,6 +66,7 @@ This is best-effort defense in depth, not comprehensive secret detection. It doe
 - **Audit:** append structured events and detect modification or truncation.
 - **Recovery:** snapshot workspace state and support session rollback.
 - **MCP proxy:** expose mediated tools to compatible agents (implemented in Phase 7).
+- **OS sandbox adapter:** optionally execute CLI and MCP commands in Linux Bubblewrap namespaces (Phase 8); macOS and Windows adapters remain unsupported.
 - **Platform adapters:** optionally use OS-specific restrictions where available, documenting what they enforce and how they fail.
 
 ## MCP proxy (Phase 7)
@@ -84,6 +85,12 @@ controlling terminal for approval and fail closed when no terminal is
 available. Approval memory is scoped to the MCP server process. The server is
 local stdio only; it does not open a network listener or implement network
 policy enforcement. Policy changes require restarting the process.
+
+## OS-level sandboxing (Phase 8)
+
+The optional Linux adapter invokes Bubblewrap only after Haris policy authorization. It creates isolated namespaces, including a network namespace, mounts `/usr` read-only, mounts the selected workspace writable at `/workspace`, provides `/dev`, `/proc`, and a temporary `/tmp`, and clears inherited environment variables. The executable must resolve inside the workspace or `/usr`. A missing runtime or any setup error is fatal; there is no unsandboxed fallback. The adapter is opt-in for both `haris run` and MCP `run_command`.
+
+macOS and Windows currently have no adapter; requesting `--sandbox` there returns an unsupported-platform error. The adapter does not impose resource quotas and does not sandbox Haris file read/write operations. Bubblewrap and Linux namespace configuration remain part of the trusted computing base.
 
 ## Security boundaries
 

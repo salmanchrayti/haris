@@ -2,8 +2,8 @@
 //!
 //! Path checks reject traversal and symlink components. They are defense in
 //! depth, not a race-free OS sandbox: another process able to mutate the
-//! workspace concurrently may race these checks. Child processes are not
-//! sandboxed by this module.
+//! workspace concurrently may race these checks. Command execution can opt in
+//! to the separate OS sandbox adapter.
 
 use std::{
     fs,
@@ -171,9 +171,6 @@ impl Workspace {
     }
 
     /// Run a command after a policy check, emitting captured redacted output.
-    /// Output is emitted after process exit so credentials split across writes
-    /// cannot bypass the text filter. This is not suitable for interactive
-    /// full-screen programs that require a live stdout/stderr terminal.
     pub fn run_command(
         &self,
         policy: &Policy,
@@ -181,10 +178,32 @@ impl Workspace {
         args: &[String],
         approvals: &mut ApprovalSession,
     ) -> Result<std::process::ExitStatus, GuardError> {
+        self.run_command_inner(policy, program, args, approvals, false)
+    }
+
+    /// Run a command inside the optional OS sandbox after policy authorization.
+    pub fn run_command_sandboxed(
+        &self,
+        policy: &Policy,
+        program: &str,
+        args: &[String],
+        approvals: &mut ApprovalSession,
+    ) -> Result<std::process::ExitStatus, GuardError> {
+        self.run_command_inner(policy, program, args, approvals, true)
+    }
+
+    fn run_command_inner(
+        &self,
+        policy: &Policy,
+        program: &str,
+        args: &[String],
+        approvals: &mut ApprovalSession,
+        sandboxed: bool,
+    ) -> Result<std::process::ExitStatus, GuardError> {
         authorize(policy, Operation::Command, program, approvals)
             .map_err(|error| GuardError::Approval(error.to_string()))?;
-        let output = Command::new(program)
-            .args(args)
+        let mut command = self.command(program, args, sandboxed)?;
+        let output = command
             .current_dir(&self.root)
             .stdin(Stdio::inherit())
             .stdout(Stdio::piped())
@@ -199,16 +218,33 @@ impl Workspace {
         Ok(output.status)
     }
 
-    /// Execute a command and return redacted output without writing to the
-    /// process stdout/stderr. The caller MUST authorize the command first.
-    /// This is intended for protocol servers whose stdout is a transport.
+    /// Execute a command and return redacted output without writing to stdout.
+    /// The caller MUST authorize the command first.
     pub fn run_command_captured(
         &self,
         program: &str,
         args: &[String],
     ) -> Result<CommandOutput, GuardError> {
-        let output = Command::new(program)
-            .args(args)
+        self.run_command_captured_inner(program, args, false)
+    }
+
+    /// Captured command execution inside the optional OS sandbox.
+    pub fn run_command_captured_sandboxed(
+        &self,
+        program: &str,
+        args: &[String],
+    ) -> Result<CommandOutput, GuardError> {
+        self.run_command_captured_inner(program, args, true)
+    }
+
+    fn run_command_captured_inner(
+        &self,
+        program: &str,
+        args: &[String],
+        sandboxed: bool,
+    ) -> Result<CommandOutput, GuardError> {
+        let mut command = self.command(program, args, sandboxed)?;
+        let output = command
             .current_dir(&self.root)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
@@ -221,6 +257,21 @@ impl Workspace {
             stdout: redaction::redact(&stdout),
             stderr: redaction::redact(&stderr),
         })
+    }
+
+    fn command(
+        &self,
+        program: &str,
+        args: &[String],
+        sandboxed: bool,
+    ) -> Result<Command, GuardError> {
+        if sandboxed {
+            crate::sandbox::command(&self.root, program, args).map_err(GuardError::Io)
+        } else {
+            let mut command = Command::new(program);
+            command.args(args);
+            Ok(command)
+        }
     }
 }
 

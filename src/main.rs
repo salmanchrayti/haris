@@ -5,6 +5,7 @@ pub mod audit;
 pub mod mcp;
 pub mod policy;
 pub mod redaction;
+pub mod sandbox;
 pub mod sha256;
 pub mod snapshots;
 pub mod workspace;
@@ -70,6 +71,9 @@ enum Commands {
         /// Workspace directory used as the child's current directory.
         #[arg(long)]
         workspace: PathBuf,
+        /// Apply OS-level sandboxing (Linux with Bubblewrap only).
+        #[arg(long)]
+        sandbox: bool,
         /// Executable followed by its arguments. Separate with --.
         #[arg(required = true, trailing_var_arg = true, allow_hyphen_values = true)]
         command: Vec<String>,
@@ -82,6 +86,9 @@ enum Commands {
         /// Workspace root exposed to MCP tools.
         #[arg(long)]
         workspace: PathBuf,
+        /// Sandbox MCP run_command calls (Linux with Bubblewrap only).
+        #[arg(long)]
+        sandbox: bool,
     },
 }
 
@@ -244,20 +251,29 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
         Commands::Run {
             policy,
             workspace,
+            sandbox,
             command,
         } => {
             let (program, args) = command.split_first().ok_or("missing executable")?;
             let policy = Policy::from_path(&policy)?;
             let workspace = Workspace::open(&workspace)?;
             let mut approvals = ApprovalSession::default();
-            let status = workspace.run_command(&policy, program, args, &mut approvals)?;
+            let status = if sandbox {
+                workspace.run_command_sandboxed(&policy, program, args, &mut approvals)?
+            } else {
+                workspace.run_command(&policy, program, args, &mut approvals)?
+            };
             if !status.success() {
                 std::process::exit(status.code().unwrap_or(1));
             }
             std::io::stdout().flush()?;
         }
-        Commands::Mcp { policy, workspace } => {
-            mcp::run_server(&policy, &workspace)?;
+        Commands::Mcp {
+            policy,
+            workspace,
+            sandbox,
+        } => {
+            mcp::run_server(&policy, &workspace, sandbox)?;
         }
     }
     Ok(())
