@@ -15,7 +15,7 @@
 
 Haris is an open-source Rust project created and developed by Salman Chrayti. It is designed to put an explicit, inspectable security boundary around AI coding agents. It aims to enforce configurable policies for file access, command execution, and network destinations; request human approval for sensitive actions; and maintain tamper-evident audit records.
 
-> **Development status:** Early development. Phases 1–9 provide policy validation, guarded file/command operations, hash-chained audit logs, snapshots and rollback, best-effort secret redaction, human approval, an MCP proxy, optional Linux Bubblewrap sandboxing, and tagged release automation. Phase 10 adds independently retained audit checkpoints. Without `--sandbox`, child processes still inherit the user's operating-system privileges and may access resources outside the workspace. Path checks can race with concurrent workspace changes. Do not rely on Haris alone to protect sensitive systems.
+> **Development status:** The first public release, `v0.1.0`, includes the implemented work from Phases 0–12. This includes policy validation, guarded file and command operations, hash-chained audit logs, snapshots and rollback, best-effort secret redaction, human approval, an MCP proxy, optional Linux Bubblewrap sandboxing, release engineering, independently retained audit checkpoints, opt-in automatic audit integration, and fine-grained command policies that match the executable and complete argument vector. Important limitations remain: without `--sandbox`, child processes inherit the Haris process's operating-system privileges; path checks can race with concurrent workspace changes; automatic auditing is opt-in; and the audit log requires serialized writers. Do not rely on Haris alone to protect sensitive systems.
 
 ## 🎯 Goals
 
@@ -43,9 +43,11 @@ Haris is an open-source Rust project created and developed by Salman Chrayti. It
 | 8 | Optional OS-level sandboxing | Implemented on `main` (Linux/Bubblewrap adapter) |
 | 9 | Release engineering | Implemented on `main` |
 | 10 | Independently retained audit checkpoints | Implemented on `main` |
+| 11 | Automatic audit integration | Implemented on `main` |
+| 12 | Fine-grained command policies | Implemented on `main` |
 | 11 | Automatic audit integration | In development |
 
-Phases 0–10 are present on `main`. The development work was merged from `phase-6/approval-tui` into `main` in December 2026. Do not assume a feature provides protection beyond its documented and tested scope.
+Phases 0–12 are implemented on `main` and included in the `v0.1.0` release. Do not assume a feature provides protection beyond its documented and tested scope.
 
 ## 📜 Policy format
 
