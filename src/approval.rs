@@ -69,7 +69,14 @@ pub fn authorize(
 ) -> Result<(), ApprovalError> {
     let stdin = io::stdin();
     let stdout = io::stdout();
-    authorize_with_io(policy, operation, resource, session, &mut stdin.lock(), &mut stdout.lock())
+    authorize_with_io(
+        policy,
+        operation,
+        resource,
+        session,
+        &mut stdin.lock(),
+        &mut stdout.lock(),
+    )
 }
 
 pub fn command_resource(program: &str, arguments: &[String]) -> String {
