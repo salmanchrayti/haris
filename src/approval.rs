@@ -111,7 +111,7 @@ fn authorize_decision_with_io<R: BufRead + ?Sized, W: Write + ?Sized>(decision: 
     }
 }
 
-fn prompt<R: BufRead, W: Write>(
+fn prompt<R: BufRead + ?Sized, W: Write + ?Sized>(
     operation: Operation,
     resource: &str,
     session: &mut ApprovalSession,
@@ -204,6 +204,17 @@ mod tests {
         assert!(authorize(&policy, Operation::Command, "git", &mut session).is_ok());
         assert!(!session.contains(Operation::Command, "cargo"));
         assert!(!session.contains(Operation::FileRead, "git"));
+    }
+
+    #[test]
+    fn command_approval_is_bound_to_the_exact_argument_vector() {
+        let policy = Policy::parse(
+            "version: 1\\nrules:\\n  - name: allow-status\\n    operation: command\\n    resource: git\\n    arguments: [status]\\n    decision: allow\\n",
+        ).unwrap();
+        let status = vec!["status".to_owned()];
+        let reset = vec!["reset".to_owned(), "--hard".to_owned()];
+        assert!(authorize_command(&policy, "git", &status, &mut ApprovalSession::default()).is_ok());
+        assert!(authorize_command(&policy, "git", &reset, &mut ApprovalSession::default()).is_err());
     }
 
     #[test]

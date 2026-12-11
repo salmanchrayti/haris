@@ -75,7 +75,11 @@ impl Policy {
             if !names.insert(rule.name.as_str()) {
                 return Err(PolicyError::DuplicateName(rule.name.clone()));
             }
-            if !targets.insert((rule.operation, rule.resource.as_str(), rule.arguments.as_slice())) {
+            if !targets.insert((
+                rule.operation,
+                rule.resource.as_str(),
+                rule.arguments.as_slice(),
+            )) {
                 return Err(PolicyError::DuplicateTarget {
                     operation: rule.operation,
                     resource: rule.resource.clone(),
@@ -88,9 +92,15 @@ impl Policy {
     /// Match a command against its executable and complete argument vector.
     /// An omitted YAML `arguments` field matches only a zero-argument invocation.
     pub fn decide_command(&self, program: &str, arguments: &[String]) -> Decision {
-        self.rules.iter()
-            .find(|rule| rule.operation == Operation::Command && rule.resource == program && rule.arguments.as_slice() == arguments)
-            .map(|rule| rule.decision).unwrap_or(Decision::Deny)
+        self.rules
+            .iter()
+            .find(|rule| {
+                rule.operation == Operation::Command
+                    && rule.resource == program
+                    && rule.arguments.as_slice() == arguments
+            })
+            .map(|rule| rule.decision)
+            .unwrap_or(Decision::Deny)
     }
 
     pub fn decide(&self, operation: Operation, resource: &str) -> Decision {

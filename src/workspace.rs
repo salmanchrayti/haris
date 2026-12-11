@@ -261,7 +261,7 @@ impl Workspace {
         AuditLog::record(
             audit_log,
             event,
-            &format!("operation=Command resource={program:?}"),
+            &format!("operation=Command resource={:?}", command_resource(program, args)),
         )
         .map_err(|error| {
             GuardError::Approval(format!(
