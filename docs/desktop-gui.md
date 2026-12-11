@@ -30,9 +30,26 @@ Provide a desktop application for non-technical users while preserving CLI and M
 - Support allow-once, allow-and-remember for this process, and deny.
 - Persist a hash-chained JSONL audit log in the OS application-data directory. Audit persistence errors block operations.
 - Verify the complete audit chain from the desktop UI before displaying it. The viewer caps display at 2 MiB without truncating or modifying the underlying file.
-- Create workspace snapshots in the OS application-data directory, outside the workspace, through the shared snapshot engine. Creation requires an exact `snapshot_create` policy rule.
+- Create workspace snapshots in the OS application-data directory, outside the workspace, through the shared snapshot engine. Creation requires an exact `snapshot_create` policy rule. The resource is the canonical workspace path. A rollback rule matches `<canonical-workspace-path>::<snapshot-id>` exactly.
 - Restore a named snapshot only after a fresh one-time human confirmation. A policy `deny` blocks restore; even a policy `allow` cannot skip the confirmation. Restore approval cannot be remembered for the session.
 - Limit desktop writes to 1 MiB. No arbitrary shell command, raw filesystem API, or unrestricted network bridge is exposed.
+
+## Policy examples
+
+```yaml
+version: 1
+rules:
+  - name: create-project-snapshot
+    operation: snapshot_create
+    resource: 'C:\\Projects\\my-project'
+    decision: ask
+  - name: restore-before-refactor
+    operation: snapshot_rollback
+    resource: 'C:\\Projects\\my-project::before-refactor-01'
+    decision: ask
+```
+
+The resource strings must match the canonical workspace path shown by Haris exactly.
 
 ## Security boundaries and limitations
 
