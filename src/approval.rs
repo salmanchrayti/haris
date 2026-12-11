@@ -269,7 +269,7 @@ mod tests {
     #[test]
     fn command_approval_is_bound_to_the_exact_argument_vector() {
         let policy = Policy::parse(
-            "version: 1\\nrules:\\n  - name: allow-status\\n    operation: command\\n    resource: git\\n    arguments: [status]\\n    decision: allow\\n",
+            "version: 1\nrules:\n  - name: allow-status\n    operation: command\n    resource: git\n    arguments: [status]\n    decision: allow\n",
         ).unwrap();
         let status = vec!["status".to_owned()];
         let reset = vec!["reset".to_owned(), "--hard".to_owned()];
