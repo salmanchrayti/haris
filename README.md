@@ -24,10 +24,10 @@ Haris is an open-source Rust tool designed to put an explicit, inspectable secur
 | 0 | Repository scaffold, governance, and CI | Complete |
 | 1 | YAML policy parser, validator, and `policy check` | In review |
 | 2 | Guarded command runner and safe file access | In review |
-| 3 | SHA-256 hash-chained JSONL audit log and verification | Complete |
-| 4 | Session snapshots and rollback | Implemented; CI validation pending |
-| 5 | Secret detection and redaction | Planned |
-| 6 | Human approval TUI | Planned |
+| 3 | SHA-256 hash-chained JSONL audit log and verification | Implemented |
+| 4 | Session snapshots and rollback | Complete |
+| 5 | Secret detection and redaction | Complete |
+| 6 | Human approval terminal UI | Implemented; CI validation pending |
 | 7 | MCP proxy mode | Planned |
 | 8 | Optional OS-level sandboxing | Planned |
 | 9 | Release engineering | Planned |

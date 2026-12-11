@@ -87,7 +87,11 @@ fn ask_policy_allows_once_after_explicit_input() {
         .write_all(b"a\n")
         .unwrap();
     let output = child.wait_with_output().unwrap();
-    assert!(\n        output.status.success(),\n        "{}",\n        String::from_utf8_lossy(&output.stderr)\n    );
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
     assert!(String::from_utf8_lossy(&output.stdout).contains("approved-content"));
     let _ = fs::remove_dir_all(workspace);
 }
