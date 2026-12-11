@@ -266,8 +266,12 @@ mod tests {
         ).unwrap();
         let status = vec!["status".to_owned()];
         let reset = vec!["reset".to_owned(), "--hard".to_owned()];
-        assert!(authorize_command(&policy, "git", &status, &mut ApprovalSession::default()).is_ok());
-        assert!(authorize_command(&policy, "git", &reset, &mut ApprovalSession::default()).is_err());
+        assert!(
+            authorize_command(&policy, "git", &status, &mut ApprovalSession::default()).is_ok()
+        );
+        assert!(
+            authorize_command(&policy, "git", &reset, &mut ApprovalSession::default()).is_err()
+        );
     }
 
     #[test]

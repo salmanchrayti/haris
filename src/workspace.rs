@@ -249,7 +249,10 @@ impl Workspace {
             AuditLog::record(
                 audit_log,
                 event,
-                &format!("operation=Command resource={:?}", command_resource(program, args)),
+                &format!(
+                    "operation=Command resource={:?}",
+                    command_resource(program, args)
+                ),
             )
             .map_err(|audit_error| {
                 GuardError::Approval(format!("audit log unavailable: {audit_error}"))
@@ -264,7 +267,10 @@ impl Workspace {
         AuditLog::record(
             audit_log,
             event,
-            &format!("operation=Command resource={:?}", command_resource(program, args)),
+            &format!(
+                "operation=Command resource={:?}",
+                command_resource(program, args)
+            ),
         )
         .map_err(|error| {
             GuardError::Approval(format!(
