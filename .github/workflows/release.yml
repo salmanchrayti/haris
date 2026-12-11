@@ -82,7 +82,7 @@ jobs:
       - name: Verify tag matches Cargo package version
         shell: bash
         run: |
-          package_version="$(sed -n 's/^version = "\\([^"]*\\)"/\\1/p' Cargo.toml | head -n 1)"
+          package_version="$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -n 1)"
           tag_version="${RELEASE_TAG#v}"
           if [ "$package_version" != "$tag_version" ]; then
             echo "Tag version $tag_version does not match Cargo.toml version $package_version" >&2
