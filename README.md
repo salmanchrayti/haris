@@ -184,3 +184,11 @@ Haris is dual-licensed under either [Apache License, Version 2.0](LICENSE-APACHE
 Phase 6 routes policy decisions marked `ask` through a terminal approval prompt before a file read, file write, or command launch. The prompt shows the requested operation and exact resource and offers three choices: allow once, allow and remember that exact pair for the current process session, or deny. A remembered approval never overrides a later explicit `deny` rule and is not persisted across process restarts.
 
 The approval UI uses ordinary line input and standard output; it does not switch the terminal into raw mode. It therefore works in regular shells, but it is not a full-screen keyboard-driven interface. Non-interactive input, end-of-file, and unrecognized answers are treated as denial. This phase does not add a daemon or a shared approval session across separate CLI invocations.
+
+## Author
+
+**Salman Chrayti (سلمان شرايطي)**
+
+Creator and original author of Haris.
+
+- GitHub: [@salmanchrayti](https://github.com/salmanchrayti)
