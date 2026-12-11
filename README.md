@@ -1,5 +1,14 @@
 # Haris
 
+<p align="center">
+  <img alt="Rust" src="https://img.shields.io/badge/language-Rust-orange?logo=rust&logoColor=white">
+  <img alt="Rust edition" src="https://img.shields.io/badge/Rust%20edition-2021-orange?logo=rust&logoColor=white">
+  <img alt="Minimum Rust version" src="https://img.shields.io/badge/MSRV-1.78%2B-orange?logo=rust&logoColor=white">
+  <img alt="CI" src="https://github.com/salmanchrayti/haris/actions/workflows/ci.yml/badge.svg?branch=main">
+  <img alt="License" src="https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-blue">
+  <img alt="Platform" src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey">
+</p>
+
 **A security guard for AI coding agents.**
 
 **Project author and creator:** Salman Chrayti (`@salmanchrayti`).
@@ -8,7 +17,7 @@ Haris is an open-source Rust project created and developed by Salman Chrayti. It
 
 > **Development status:** Early development. Phases 1–9 provide policy validation, guarded file/command operations, hash-chained audit logs, snapshots and rollback, best-effort secret redaction, human approval, an MCP proxy, optional Linux Bubblewrap sandboxing, and tagged release automation. Phase 10 adds independently retained audit checkpoints. Without `--sandbox`, child processes still inherit the user's operating-system privileges and may access resources outside the workspace. Path checks can race with concurrent workspace changes. Do not rely on Haris alone to protect sensitive systems.
 
-## Goals
+## 🎯 Goals
 
 - Make agent permissions explicit, reviewable, and reproducible through YAML policies.
 - Restrict file access to configured workspace paths and defend against traversal and symlink escapes.
@@ -19,7 +28,7 @@ Haris is an open-source Rust project created and developed by Salman Chrayti. It
 - Offer an MCP proxy for agents that use the Model Context Protocol.
 - Add optional operating-system sandbox integrations where practical, while documenting their limits.
 
-## Project status
+## 📊 Project status
 
 | Phase | Scope | Status |
 | --- | --- | --- |
@@ -37,7 +46,7 @@ Haris is an open-source Rust project created and developed by Salman Chrayti. It
 
 Phases 0–10 are present on `main`. The development work was merged from `phase-6/approval-tui` into `main` in December 2026. Do not assume a feature provides protection beyond its documented and tested scope.
 
-## Policy format
+## 📜 Policy format
 
 A policy document uses version 1 and exact-match rules:
 
@@ -66,7 +75,7 @@ Validate a policy with:
 cargo run -- policy check ./haris.yml
 ```
 
-## Guarded file access
+## 📁 Guarded file access
 
 File paths are relative to the selected workspace. Absolute paths, parent-directory traversal, and symlink components are rejected. The parent directory must already exist for writes.
 
@@ -77,7 +86,7 @@ haris file write --policy ./haris.yml --workspace ./project notes.txt "hello"
 
 The policy resource must exactly match the path argument (for example, `src/main.rs`). Workspace checks are defense in depth, not race-free capability-based filesystem isolation.
 
-## Policy-gated command execution
+## 🛡️ Policy-gated command execution
 
 ```sh
 haris run --policy ./haris.yml --workspace ./project -- git status
@@ -87,7 +96,7 @@ The policy resource is the executable name (here, `git`). Haris does not invoke 
 
 **Important limitation:** setting the child's working directory does not confine the child process to that directory. The child inherits the caller's operating-system privileges, environment, and ordinary access to host resources. Do not allow untrusted or arbitrary executables and do not treat this feature as OS sandboxing. Network rules are not enforced in this phase.
 
-## Optional OS-level sandboxing (Phase 8)
+## 🧱 Optional OS-level sandboxing (Phase 8)
 
 Command execution can be explicitly isolated on Linux with Bubblewrap. Install `bwrap`, then use `--sandbox`:
 
@@ -100,7 +109,7 @@ The adapter creates isolated namespaces including a network namespace, mounts `/
 
 This adapter is currently Linux-only. On macOS and Windows, `--sandbox` fails closed until native adapters are implemented and reviewed. Sandboxing is opt-in and applies to command execution (including MCP `run_command`), not to Haris file operations. It does not impose CPU, memory, process-count, or disk quotas. See [sandboxing details](docs/sandboxing.md).
 
-## Audit log
+## 🔍 Audit log
 
 Phase 3 provides a JSON Lines audit log. Each record includes a sequence number, Unix timestamp, event name, details, previous-record hash, and SHA-256 digest.
 
@@ -127,7 +136,7 @@ Checkpoint creation refuses to overwrite an existing file. Create a new checkpoi
 
 Verification detects modified records, reordered records, broken links, and removed records from the middle of a chain. A missing final newline is treated as an incomplete record. **A valid suffix truncation cannot be detected without an independently retained checkpoint.** Use `haris log checkpoint` and retain the resulting file separately from the log. The current implementation assumes a single writer; concurrent appends must be serialized. The log is not protected against a privileged attacker who can rewrite the file and recompute the entire chain. Do not put secrets in event details even though Phase 5 applies best-effort redaction; unknown or transformed secrets may still pass through.
 
-## Secret redaction
+## 🔐 Secret redaction
 
 Phase 5 applies a best-effort text filter before workspace file contents are returned, before captured command stdout/stderr are displayed, and before audit event details are stored. It recognizes common credential assignments (such as `API_TOKEN`, `password`, and `client_secret`), bearer credentials, several common provider-token prefixes, and PEM private-key blocks.
 
@@ -135,7 +144,7 @@ Command output is captured and emitted after the child exits so secrets split ac
 
 **Important limitations:** this is not a complete DLP system. Unknown token formats, secrets encoded or transformed by the program, credentials embedded in binary data, and patterns outside the supported heuristics may pass through. Heuristics can also redact ordinary text that resembles a credential. This does not scan or rewrite files on disk, environment variables, command arguments, snapshot contents, or arbitrary data sent over the network. Treat secret redaction as defense in depth, never as permission to expose credentials to an untrusted agent.
 
-## Workspace snapshots and rollback
+## 💾 Workspace snapshots and rollback
 
 Keep the snapshot store outside the workspace so the snapshot does not capture itself:
 
@@ -151,11 +160,11 @@ haris rollback --workspace ./project --store ../haris-snapshots before-agent-run
 
 Snapshot creation rejects symbolic links and special filesystem entries rather than silently following or omitting them. It records regular-file SHA-256 hashes and a manifest. Rollback validates the complete snapshot before changing the live workspace, stages the replacement beside the workspace, then renames the old workspace aside before installing the staged copy. If installation fails, it attempts to restore the original directory. The snapshot store may be on another filesystem because files are copied; rollback staging and backup directories are created beside the workspace so the directory renames stay on the workspace filesystem. A process crash or power loss during the directory swap can still require manual recovery; rollback is not a filesystem transaction. Snapshot manifests are not signed, and an attacker able to modify both data and manifest can recompute hashes. File metadata such as ownership, ACLs, extended attributes, and timestamps is not preserved. Do not treat snapshots as a substitute for independent backups or version control.
 
-## Development
+## 🛠️ Development
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for build, test, and contribution instructions. Review [SECURITY.md](SECURITY.md) for the current security limitations.
 
-## Design principles
+## 🧭 Design principles
 
 1. **Default deny:** unconfigured sensitive operations should not silently succeed.
 2. **Least privilege:** permissions should be scoped to the smallest practical workspace and capability.
@@ -164,7 +173,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for build, test, and contribution instruc
 5. **Fail closed:** errors in policy loading or enforcement must not silently grant access.
 6. **Honest guarantees:** documentation must distinguish implemented controls from best-effort defenses and platform limitations.
 
-## Documentation
+## 📚 Documentation
 
 - [Architecture overview](docs/architecture.md)
 - [MCP proxy setup and security boundaries](docs/mcp.md)
@@ -175,17 +184,17 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for build, test, and contribution instruc
 - [Contributing guide](CONTRIBUTING.md)
 - [Code of conduct](CODE_OF_CONDUCT.md)
 
-## License
+## ⚖️ License
 
 Haris is dual-licensed under either [Apache License, Version 2.0](LICENSE-APACHE) or [MIT License](LICENSE-MIT), at your option.
 
-## Human approval
+## 🙋 Human approval
 
 Phase 6 routes policy decisions marked `ask` through a terminal approval prompt before a file read, file write, or command launch. The prompt shows the requested operation and exact resource and offers three choices: allow once, allow and remember that exact pair for the current process session, or deny. A remembered approval never overrides a later explicit `deny` rule and is not persisted across process restarts.
 
 The approval UI uses ordinary line input and standard output; it does not switch the terminal into raw mode. It therefore works in regular shells, but it is not a full-screen keyboard-driven interface. Non-interactive input, end-of-file, and unrecognized answers are treated as denial. This phase does not add a daemon or a shared approval session across separate CLI invocations.
 
-## Author
+## ✍️ Author
 
 **Salman Chrayti (سلمان شرايطي)**
 
