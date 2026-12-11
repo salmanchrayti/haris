@@ -4,7 +4,7 @@
 
 Haris is an open-source Rust tool designed to put an explicit, inspectable security boundary around AI coding agents. It aims to enforce configurable policies for file access, command execution, and network destinations; request human approval for sensitive actions; and maintain tamper-evident audit records.
 
-> **Development status:** Early development. Phase 1 validates policies; Phase 2 adds policy-gated file operations and command launching; Phase 3 adds an append-only JSONL audit log with a SHA-256 hash chain; Phase 4 adds verified workspace snapshots and rollback; Phase 5 adds best-effort secret redaction for text returned by file reads, command output, and audit-log details. These are not a complete sandbox: child processes inherit the user's operating-system privileges and may access resources outside the workspace. Path checks can race with concurrent workspace changes. Do not rely on Haris alone to protect sensitive systems.
+> **Development status:** Early development. Phase 1 validates policies; Phase 2 adds policy-gated file operations and command launching; Phase 3 adds an append-only JSONL audit log with a SHA-256 hash chain; Phase 4 adds verified workspace snapshots and rollback; Phase 5 adds best-effort secret redaction for text returned by file reads, command output, and audit-log details; Phase 6 adds an interactive approval prompt for policy rules marked `ask`. These are not a complete sandbox: child processes inherit the user's operating-system privileges and may access resources outside the workspace. Path checks can race with concurrent workspace changes. Do not rely on Haris alone to protect sensitive systems.
 
 ## Goals
 
@@ -24,10 +24,10 @@ Haris is an open-source Rust tool designed to put an explicit, inspectable secur
 | 0 | Repository scaffold, governance, and CI | Complete |
 | 1 | YAML policy parser, validator, and `policy check` | In review |
 | 2 | Guarded command runner and safe file access | In review |
-| 3 | SHA-256 hash-chained JSONL audit log and verification | Complete |
-| 4 | Session snapshots and rollback | Implemented; CI validation pending |
-| 5 | Secret detection and redaction | Planned |
-| 6 | Human approval TUI | Planned |
+| 3 | SHA-256 hash-chained JSONL audit log and verification | Implemented |
+| 4 | Session snapshots and rollback | Complete |
+| 5 | Secret detection and redaction | Complete |
+| 6 | Human approval terminal UI | Implemented; CI validation pending |
 | 7 | MCP proxy mode | Planned |
 | 8 | Optional OS-level sandboxing | Planned |
 | 9 | Release engineering | Planned |
@@ -55,7 +55,7 @@ rules:
     decision: allow
 ```
 
-Supported operations are `file_read`, `file_write`, `command`, and `network`. Supported decisions are `allow`, `ask`, and `deny`. Rules match exact operation/resource pairs; unmatched requests default to `deny`. `ask` currently fails closed because the approval interface is not implemented.
+Supported operations are `file_read`, `file_write`, `command`, and `network`. Supported decisions are `allow`, `ask`, and `deny`. Rules match exact operation/resource pairs; unmatched requests default to `deny`. `ask` displays a terminal approval screen. The operator can allow once, allow the exact operation/resource pair for the current process session, or deny. Denial, invalid input, and end-of-file all fail closed.
 
 Validate a policy with:
 
@@ -80,7 +80,7 @@ The policy resource must exactly match the path argument (for example, `src/main
 haris run --policy ./haris.yml --workspace ./project -- git status
 ```
 
-The policy resource is the executable name (here, `git`). Haris does not invoke a shell or interpret shell syntax. Arguments are passed directly to the executable. A policy decision of `allow` is required; `ask` and `deny` stop execution.
+The policy resource is the executable name (here, `git`). Haris does not invoke a shell or interpret shell syntax. Arguments are passed directly to the executable. A policy decision of `allow` runs immediately; `ask` requests operator approval; `deny` blocks execution.
 
 **Important limitation:** setting the child's working directory does not confine the child process to that directory. The child inherits the caller's operating-system privileges, environment, and ordinary access to host resources. Do not allow untrusted or arbitrary executables and do not treat this feature as OS sandboxing. Network rules are not enforced in this phase.
 
@@ -100,7 +100,7 @@ Verify the complete chain:
 haris log verify ./haris-audit.jsonl
 ```
 
-Verification detects modified records, reordered records, broken links, and removed records from the middle of a chain. A missing final newline is treated as an incomplete record. **A valid suffix truncation cannot be detected without an independently retained checkpoint** (for example, periodically publishing the chain head to a trusted external system). The current implementation assumes a single writer; concurrent appends must be serialized. The log is not protected against a privileged attacker who can rewrite the file and recompute the entire chain. Do not put secrets in event details; automatic secret redaction is planned for a later phase.
+Verification detects modified records, reordered records, broken links, and removed records from the middle of a chain. A missing final newline is treated as an incomplete record. **A valid suffix truncation cannot be detected without an independently retained checkpoint** (for example, periodically publishing the chain head to a trusted external system). The current implementation assumes a single writer; concurrent appends must be serialized. The log is not protected against a privileged attacker who can rewrite the file and recompute the entire chain. Do not put secrets in event details even though Phase 5 applies best-effort redaction; unknown or transformed secrets may still pass through.
 
 ## Secret redaction
 
@@ -154,3 +154,9 @@ Haris is dual-licensed under either [Apache License, Version 2.0](LICENSE-APACHE
 ## AI-assisted development
 
 Development of Haris is assisted by AI tools. Human maintainers remain responsible for reviewing, testing, and accepting all changes. AI assistance does not replace security review or establish that the software is safe.
+
+## Human approval
+
+Phase 6 routes policy decisions marked `ask` through a terminal approval prompt before a file read, file write, or command launch. The prompt shows the requested operation and exact resource and offers three choices: allow once, allow and remember that exact pair for the current process session, or deny. A remembered approval never overrides a later explicit `deny` rule and is not persisted across process restarts.
+
+The approval UI uses ordinary line input and standard output; it does not switch the terminal into raw mode. It therefore works in regular shells, but it is not a full-screen keyboard-driven interface. Non-interactive input, end-of-file, and unrecognized answers are treated as denial. This phase does not add a daemon or a shared approval session across separate CLI invocations.

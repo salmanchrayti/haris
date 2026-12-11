@@ -2,7 +2,7 @@
 
 This document describes the intended architecture and distinguishes implemented components from future design targets.
 
-## Current implementation (Phases 1–4)
+## Current implementation (Phases 1–6)
 
 The policy module parses and validates versioned YAML documents, rejects unknown fields and invalid enum values, checks semantic constraints, and evaluates exact-match rules. A missing match returns `deny`.
 
@@ -73,3 +73,9 @@ This is best-effort defense in depth, not comprehensive secret detection. It doe
 A userspace wrapper cannot automatically guarantee containment against a malicious process with the same privileges, kernel vulnerabilities, inherited handles, or unsafe host configuration. The current command runner does not provide process containment. The current filesystem checks reject common traversal and symlink escapes but are not race-free against concurrent hostile mutation. The audit chain is tamper-evident only relative to a trusted retained chain head; it is not a signed or externally anchored log. Each platform adapter must document what it enforces, what it cannot enforce, and how it fails.
 
 The architecture will be refined alongside implementation and adversarial testing.
+
+## Human approval (Phase 6)
+
+Policy decisions marked `ask` are presented to the operator before guarded file reads, file writes, and command launches. The terminal prompt identifies the operation and exact resource and supports one-time approval, exact-target approval remembered in the current process session, or denial. The default and every invalid/non-interactive response deny the operation. Remembered approvals are process-local and cannot override an explicit `deny` policy decision.
+
+The current interface is a dependency-free line-oriented terminal UI, not a raw-mode full-screen TUI. It avoids introducing terminal-control dependencies in this phase; a richer keyboard-driven interface can be added separately. Approval state is not shared across independent CLI processes.
