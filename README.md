@@ -22,18 +22,18 @@ Haris is an open-source Rust tool designed to put an explicit, inspectable secur
 | Phase | Scope | Status |
 | --- | --- | --- |
 | 0 | Repository scaffold, governance, and CI | Complete |
-| 1 | YAML policy parser, validator, and `policy check` | In review |
-| 2 | Guarded command runner and safe file access | In review |
+| 1 | YAML policy parser, validator, and `policy check` | Implemented on development branch |
+| 2 | Guarded command runner and safe file access | Implemented on development branch |
 | 3 | SHA-256 hash-chained JSONL audit log and verification | Implemented |
 | 4 | Session snapshots and rollback | Complete |
 | 5 | Secret detection and redaction | Complete |
-| 6 | Human approval terminal UI | Implemented; CI validation pending |
+| 6 | Human approval terminal UI | Implemented on development branch |
 | 7 | MCP proxy mode with guarded read, write, and command tools | Implemented |
 | 8 | Optional OS-level sandboxing | Implemented (Linux/Bubblewrap adapter) |
 | 9 | Release engineering | Implemented |
-| 10 | Independently retained audit checkpoints | In review |
+| 10 | Independently retained audit checkpoints | Implemented on development branch |
 
-Until a feature is implemented and covered by tests, do not assume it exists or provides protection.
+Phase 0 is on `main`. Phases 1–10 are implemented on the `phase-6/approval-tui` development branch and have not been merged into `main`. Do not assume a feature provides protection beyond its documented and tested scope.
 
 ## Policy format
 
@@ -176,10 +176,6 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for build, test, and contribution instruc
 ## License
 
 Haris is dual-licensed under either [Apache License, Version 2.0](LICENSE-APACHE) or [MIT License](LICENSE-MIT), at your option.
-
-## AI-assisted development
-
-Development of Haris is assisted by AI tools. Human maintainers remain responsible for reviewing, testing, and accepting all changes. AI assistance does not replace security review or establish that the software is safe.
 
 ## Human approval
 
