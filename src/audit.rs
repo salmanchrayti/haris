@@ -202,7 +202,8 @@ impl AuditLog {
                 if record.sequence == checkpoint.records && record.hash != checkpoint.final_hash {
                     return Err(AuditError::InvalidLog {
                         line: index + 1,
-                        reason: "record at the retained checkpoint does not match its digest".to_owned(),
+                        reason: "record at the retained checkpoint does not match its digest"
+                            .to_owned(),
                     });
                 }
             }
@@ -273,11 +274,15 @@ impl AuditLog {
             });
         }
         if checkpoint.final_hash.len() != 64
-            || !checkpoint.final_hash.bytes().all(|byte| byte.is_ascii_hexdigit())
+            || !checkpoint
+                .final_hash
+                .bytes()
+                .all(|byte| byte.is_ascii_hexdigit())
         {
             return Err(AuditError::InvalidLog {
                 line: 0,
-                reason: "checkpoint final_hash must be a 64-character hexadecimal digest".to_owned(),
+                reason: "checkpoint final_hash must be a 64-character hexadecimal digest"
+                    .to_owned(),
             });
         }
         Self::verify_inner(log, Some(&checkpoint))
