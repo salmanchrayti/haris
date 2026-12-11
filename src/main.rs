@@ -1,14 +1,13 @@
 //! Haris command-line application.
-//!
-//! Phase 1 validates policy documents and evaluates exact-match rules.
-//! It does not execute or restrict file, process, or network operations.
 
 pub mod policy;
+pub mod workspace;
 
-use std::path::PathBuf;
+use std::{io::Write, path::PathBuf};
 
 use clap::{Parser, Subcommand};
-use policy::Policy;
+use policy::{Operation, Policy};
+use workspace::{enforce, Workspace};
 
 #[derive(Debug, Parser)]
 #[command(
@@ -28,6 +27,23 @@ enum Commands {
         #[command(subcommand)]
         command: PolicyCommands,
     },
+    /// Read or write a file through the workspace policy gate.
+    File {
+        #[command(subcommand)]
+        command: FileCommands,
+    },
+    /// Run one executable (without shell parsing) after a policy check.
+    Run {
+        /// YAML policy file.
+        #[arg(long)]
+        policy: PathBuf,
+        /// Workspace directory used as the child's current directory.
+        #[arg(long)]
+        workspace: PathBuf,
+        /// Executable followed by its arguments. Separate with --.
+        #[arg(required = true, trailing_var_arg = true, allow_hyphen_values = true)]
+        command: Vec<String>,
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -36,6 +52,27 @@ enum PolicyCommands {
     Check {
         /// Path to the YAML policy file.
         policy_file: PathBuf,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum FileCommands {
+    /// Read a workspace-relative file.
+    Read {
+        #[arg(long)]
+        policy: PathBuf,
+        #[arg(long)]
+        workspace: PathBuf,
+        path: PathBuf,
+    },
+    /// Write text to a workspace-relative file.
+    Write {
+        #[arg(long)]
+        policy: PathBuf,
+        #[arg(long)]
+        workspace: PathBuf,
+        path: PathBuf,
+        contents: String,
     },
 }
 
@@ -57,6 +94,31 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
                 policy.rules.len(),
                 policy_file.display()
             );
+        }
+        Commands::File { command } => match command {
+            FileCommands::Read { policy, workspace, path } => {
+                let policy = Policy::from_path(&policy)?;
+                enforce(&policy, Operation::FileRead, &path.to_string_lossy())?;
+                let workspace = Workspace::open(&workspace)?;
+                print!("{}", workspace.read_file(&path)?);
+            }
+            FileCommands::Write { policy, workspace, path, contents } => {
+                let policy = Policy::from_path(&policy)?;
+                enforce(&policy, Operation::FileWrite, &path.to_string_lossy())?;
+                let workspace = Workspace::open(&workspace)?;
+                workspace.write_file(&path, &contents)?;
+                println!("Wrote {}", path.display());
+            }
+        },
+        Commands::Run { policy, workspace, command } => {
+            let (program, args) = command.split_first().ok_or("missing executable")?;
+            let policy = Policy::from_path(&policy)?;
+            let workspace = Workspace::open(&workspace)?;
+            let status = workspace.run_command(&policy, program, args)?;
+            if !status.success() {
+                std::process::exit(status.code().unwrap_or(1));
+            }
+            std::io::stdout().flush()?;
         }
     }
     Ok(())
