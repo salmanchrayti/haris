@@ -466,6 +466,7 @@ mod tests {
             &workspace,
             &mut approvals,
             false,
+            None,
         )
         .unwrap();
         assert!(response.contains("\"isError\":true"));
