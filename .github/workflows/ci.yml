@@ -11,13 +11,17 @@ permissions:
   contents: read
 
 concurrency:
-  group: haris-ci
+  group: haris-ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   quality:
-    name: Quality checks
-    runs-on: [ubuntu-latest, macos-latest, windows-latest]
+    name: Quality checks (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
     steps:
       - name: Check out source
         uses: actions/checkout@v4
