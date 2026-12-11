@@ -1,23 +1,16 @@
 //! Haris command-line application.
 
-pub mod approval;
-pub mod audit;
-pub mod mcp;
-pub mod policy;
-pub mod redaction;
-pub mod sandbox;
-pub mod sha256;
-pub mod snapshots;
-pub mod workspace;
-
 use std::{io::Write, path::PathBuf};
 
-use approval::{authorize, ApprovalSession};
-use audit::AuditLog;
+use haris::{
+    approval::{authorize, ApprovalSession},
+    audit::AuditLog,
+    mcp,
+    policy::{self, Operation, Policy},
+    snapshots::{self, create as create_snapshot, rollback as rollback_snapshot},
+    workspace::Workspace,
+};
 use clap::{Parser, Subcommand};
-use policy::{Operation, Policy};
-use snapshots::{create as create_snapshot, rollback as rollback_snapshot};
-use workspace::Workspace;
 
 #[derive(Debug, Parser)]
 #[command(
