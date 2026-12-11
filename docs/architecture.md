@@ -65,7 +65,7 @@ This is best-effort defense in depth, not comprehensive secret detection. It doe
 - **Approval UI:** present sensitive actions and their context before execution.
 - **Audit:** append structured events and detect modification or truncation.
 - **Recovery:** snapshot workspace state and support session rollback.
-- **MCP proxy:** expose mediated tools to compatible agents (implemented in Phase 7).
+- **MCP proxy:** expose mediated tools to compatible agents (implemented).
 - **OS sandbox adapter:** optionally execute CLI and MCP commands in Linux Bubblewrap namespaces; macOS and Windows adapters remain unsupported.
 - **Platform adapters:** optionally use OS-specific restrictions where available, documenting what they enforce and how they fail.
 
